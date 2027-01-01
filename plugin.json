@@ -1,0 +1,13 @@
+{
+  "name": "rag-groundwork",
+  "displayName": "Groundwork for RAG",
+  "version": "1.0.0",
+  "description": "Design, build, review, evaluate, secure and monitor RAG agents, with fresh-eyes reviewers and checks that measure instead of guess.",
+  "author": { "name": "groundwork contributors" },
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Help me plan a RAG agent for our documents",
+    "Find out why my RAG agent gives wrong answers",
+    "Is this change to my RAG agent ready to ship?"
+  ]
+}

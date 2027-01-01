@@ -1,0 +1,4 @@
+interface:
+  display_name: "RAG: monitor"
+  short_description: "Watch the agent in production"
+  default_prompt: "Use $rag-monitor to compare this week with last week."

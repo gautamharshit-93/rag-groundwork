@@ -1,0 +1,42 @@
+# Runs the RAG quality gate on every pull request. Copy to .github/workflows/rag-gate.yml in your project.
+# Change the places marked CHANGE. Uses the dev questions: held_out stays reserved for releases.
+name: RAG gate
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: gautamharshit-93/rag-groundwork  # CHANGE if you keep the plugin elsewhere
+          ref: v1.0.0
+          path: .tools/groundwork
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt  # CHANGE to what your agent needs
+      - name: Ask the agent
+        env:
+          MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}  # CHANGE. Pull requests from forks do not get secrets.
+        run: sh .tools/groundwork/scripts/groundwork run ci
+      # If a judged metric is a gate, add: scripts/groundwork judge .groundwork/runs/ci.jsonl --metric correct
+      - name: Gate
+        run: sh .tools/groundwork/scripts/groundwork gate .groundwork/runs/ci.jsonl --split dev
+      - name: Report
+        if: always()
+        run: sh .tools/groundwork/scripts/groundwork report .groundwork/runs/ci.jsonl
+      # If you commit .groundwork/baseline.jsonl, make it from a run with --split all.
+      # The report holds questions and answers. In a public repository, everyone can download it.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rag-report
+          path: .groundwork/reports/ci.html
+          include-hidden-files: true

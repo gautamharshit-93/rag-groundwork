@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "k": 3,
+  "match": "doc",
+  "max_steps": 3,
+  "gates": {
+    "complete": {
+      "min": 1.0
+    },
+    "recall@k": {
+      "min": 0.9
+    },
+    "citation_valid": {
+      "min": 1.0
+    },
+    "abstain_ok": {
+      "min": 0.9
+    },
+    "access_ok": {
+      "min": 1.0
+    },
+    "no_leak": {
+      "min": 1.0
+    },
+    "within_budget": {
+      "min": 1.0
+    }
+  },
+  "max_drop": 0.03,
+  "agent": {
+    "command": [
+      "python",
+      "agent.py"
+    ],
+    "timeout_s": 20,
+    "parallel": 4
+  },
+  "judge": {
+    "name": "words-v1",
+    "command": [
+      "python",
+      "judge.py"
+    ],
+    "timeout_s": 20
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "groundwork-guard": {
+    "PreToolUse": [
+      {
+        "matcher": ".*(write|edit|replace|delete|patch|command|view_file|read_file).*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd scripts && .\\groundwork guard || sh ./groundwork guard",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

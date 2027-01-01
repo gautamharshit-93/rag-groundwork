@@ -1,0 +1,4 @@
+interface:
+  display_name: "RAG: ship check"
+  short_description: "Ready to release or not"
+  default_prompt: "Use $rag-ship to check whether this change is ready."

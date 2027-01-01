@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/groundwork\" guard",
+            "commandWindows": "& \"$env:CLAUDE_PLUGIN_ROOT\\scripts\\groundwork.cmd\" guard",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

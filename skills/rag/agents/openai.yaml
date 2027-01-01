@@ -1,0 +1,4 @@
+interface:
+  display_name: "RAG: start here"
+  short_description: "Find the next step for a RAG agent"
+  default_prompt: "Use $rag to find out what my RAG agent needs next."

@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Read(**/.groundwork/goldens.jsonl)",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/groundwork\" guard",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

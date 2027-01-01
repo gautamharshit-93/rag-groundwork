@@ -1,0 +1,4 @@
+interface:
+  display_name: "RAG: scope"
+  short_description: "Check whether RAG is the right answer"
+  default_prompt: "Use $rag-scope to help me plan a RAG agent."

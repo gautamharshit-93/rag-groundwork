@@ -1,0 +1,4 @@
+interface:
+  display_name: "RAG: golden questions"
+  short_description: "Make test questions with known sources"
+  default_prompt: "Use $rag-goldens to make test questions for my RAG agent."

@@ -1,0 +1,27 @@
+#!/bin/sh
+# Starts groundwork with a Python that really runs. On Windows, python3 can be a Store stub.
+
+if [ "$1" = guard ] && [ "$2" != --check ]; then
+  # Hooks run on every edit and command, so stop early when nothing of ours is mentioned.
+  request=$(cat)
+  case $request in
+    *[gG][rR][oO][uU][nN][dD][wW][oO][rR][kK]*) ;;
+    *) exit 0 ;;
+  esac
+fi
+
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if [ -n "$WINDIR" ]; then names="python py python3"; else names="python3 python"; fi
+for name in $names; do
+  found=$(command -v "$name" 2>/dev/null) || continue
+  case $found in
+    */WindowsApps/*) "$name" -c "" >/dev/null 2>&1 || continue ;;
+  esac
+  if [ "$1" = guard ] && [ "$2" != --check ]; then
+    printf '%s' "$request" | "$name" -B "$here/../lib" "$@"
+    exit
+  fi
+  exec "$name" -B "$here/../lib" "$@"
+done
+echo "groundwork: needs Python 3.9 or newer on PATH" >&2
+exit 2

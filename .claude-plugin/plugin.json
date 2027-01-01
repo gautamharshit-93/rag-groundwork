@@ -1,0 +1,26 @@
+{
+  "name": "rag-groundwork",
+  "version": "1.0.0",
+  "description": "Design, build, review, evaluate, secure and monitor RAG agents, with fresh-eyes reviewers and checks that measure instead of guess.",
+  "author": {
+    "name": "groundwork contributors"
+  },
+  "displayName": "Groundwork for RAG",
+  "keywords": [
+    "rag",
+    "retrieval",
+    "agents",
+    "evaluation",
+    "design-review"
+  ],
+  "icon": "./.claude-plugin/icon.png",
+  "hooks": "./.claude-plugin/read-hook.json",
+  "agents": [
+    "./.claude-plugin/agents/rag-agent-loop-critic.md",
+    "./.claude-plugin/agents/rag-cold-reader.md",
+    "./.claude-plugin/agents/rag-eval-critic.md",
+    "./.claude-plugin/agents/rag-grounding-critic.md",
+    "./.claude-plugin/agents/rag-retrieval-critic.md",
+    "./.claude-plugin/agents/rag-security-critic.md"
+  ]
+}

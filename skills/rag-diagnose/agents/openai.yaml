@@ -1,0 +1,4 @@
+interface:
+  display_name: "RAG: diagnose"
+  short_description: "Find the first stage that broke"
+  default_prompt: "Use $rag-diagnose to find out why my agent answers wrongly."

@@ -1,0 +1,15 @@
+{
+  "name": "rag-groundwork",
+  "owner": {
+    "name": "groundwork contributors"
+  },
+  "description": "Design, build, review, evaluate, secure and monitor RAG agents, with fresh-eyes reviewers and checks that measure instead of guess.",
+  "plugins": [
+    {
+      "name": "rag-groundwork",
+      "source": "./",
+      "description": "Design, build, review, evaluate, secure and monitor RAG agents, with fresh-eyes reviewers and checks that measure instead of guess.",
+      "category": "development"
+    }
+  ]
+}

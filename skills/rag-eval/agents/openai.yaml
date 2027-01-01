@@ -1,0 +1,4 @@
+interface:
+  display_name: "RAG: evaluate"
+  short_description: "Measure quality and compare changes"
+  default_prompt: "Use $rag-eval to tell me whether my last change helped."

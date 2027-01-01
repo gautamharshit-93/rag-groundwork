@@ -1,0 +1,4 @@
+interface:
+  display_name: "RAG: drift"
+  short_description: "Find where design, code and index differ"
+  default_prompt: "Use $rag-drift to check design, code and index."

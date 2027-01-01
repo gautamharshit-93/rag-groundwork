@@ -1,0 +1,4 @@
+interface:
+  display_name: "RAG: build"
+  short_description: "Build the agent in measured steps"
+  default_prompt: "Use $rag-build to build the agent from its design."

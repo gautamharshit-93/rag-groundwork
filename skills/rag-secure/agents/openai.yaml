@@ -1,0 +1,4 @@
+interface:
+  display_name: "RAG: secure"
+  short_description: "Test for leaks and hostile documents"
+  default_prompt: "Use $rag-secure to test my RAG agent for leaks."

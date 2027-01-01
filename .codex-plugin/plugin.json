@@ -1,0 +1,34 @@
+{
+  "name": "rag-groundwork",
+  "version": "1.0.0",
+  "description": "Design, build, review, evaluate, secure and monitor RAG agents, with fresh-eyes reviewers and checks that measure instead of guess.",
+  "author": {
+    "name": "groundwork contributors"
+  },
+  "keywords": [
+    "rag",
+    "retrieval",
+    "agents",
+    "evaluation",
+    "design-review"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Groundwork for RAG",
+    "shortDescription": "Build RAG agents you can trust",
+    "longDescription": "Design, build, review, evaluate, secure and monitor RAG agents. Reviewers start without your conversation, and a scoring tool measures retrieval, grounding, access and cost. Needs a session that can read files and run commands; reviews also need subagents.",
+    "developerName": "groundwork contributors",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Help me plan a RAG agent for our documents",
+      "Find out why my RAG agent gives wrong answers",
+      "Is this change to my RAG agent ready to ship?"
+    ],
+    "composerIcon": "./assets/logo.svg",
+    "logo": "./assets/logo.svg"
+  }
+}
