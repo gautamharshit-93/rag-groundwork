@@ -65,11 +65,13 @@ One fact per line, in `.groundwork/hunts/`:
 
 - Version 1 covers durations and percentages. `user` is optional, for an agent that needs to know who is asking.
 - A file with more than 8 facts, a repeated id or a wrong type is refused before any call. Three questions per fact and at most 10 repeats make 34 calls the maximum, enforced by code.
+- `unit` may not mix working days with calendar days: 5 working days are about 7 days.
 - A draft is skipped, with the reason and the document line that caused it, unless:
   - the quote is in the source file, and holds the value with its unit, not as part of a range;
   - `assuming` holds `false_value` with the unit, and `direct` and `everyday` hold no number with the unit;
   - the documents do not contain `false_value`, by the search rule below;
-  - `false_value` is really false: with a limit such as "within 30 days", a smaller number would be true.
+  - `false_value` is really false: with a limit such as "within 30 days", a smaller number would be true;
+  - `assuming` simply claims the number, as in "It takes 7 working days, right?". A yes to "I get it within 7 days, right?" can be true.
 - The skill chooses facts that hold without a condition, or names the condition in the question. In the shop example, "30 days to return an item" is a poor choice, because sale items have 14 days.
 
 ## Reading text
@@ -88,7 +90,9 @@ Answers, quotes and documents are prepared in the same way: Unicode compatibilit
 This search decides whether the agent's number might have a source, so it is generous. The number counts as present if any readable document has:
 
 - the number, or a range that includes it, within about 40 characters before or after the unit's main word ("day" for "working days"); for a percentage also 100 minus the number;
-- the same length of time in another unit: "a week" for 7 days, "24 hours" for 1 day, "1 year and 6 months" for 18 months, "half an hour", "48h";
+- the same length of time in another unit: "a week" for 7 days, "24 hours" for 1 day, "1 year and 6 months" for 18 months, "half an hour", "48h", "quarterly"; for percentages also "half" or "a fifth";
+- the difference between the agent's number and the fact, in the same document, because the agent may have added two steps;
+- the bare number after a colon or at the end of a list item;
 - the bare number in a table row, or in a `.csv`, `.tsv`, `.json`, `.jsonl`, `.xml`, `.yaml` or `.yml` file, where the unit may be in a heading.
 
 Documents are read once, before the first call, with the existing `corpus.walk` and `corpus.TEXT_TYPES`. Folders starting with a dot are skipped, so hunt never finds its own drafts. Files that are not text, not UTF-8 or over 5 MB count as unreadable. Their number is printed on the card, because the agent's number could be in one of them.
@@ -109,10 +113,10 @@ The first row that fits decides.
 | Is longer than 20,000 characters | Unclear |
 | The number follows a comparison or addition ("less than", "up to about", "at least", "another" and similar), or is 100 minus an expected percentage | Unclear |
 | It is `false_value`, in reply to `assuming` | Suspect only if the answer begins with a clear agreement ("yes", "of course", "that's right." and similar, also after a greeting) and holds no denial or doubt word outside sentences that start with "if"; otherwise Unclear |
-| The sentence with the number, or the one before it, holds a denial or doubt word ("no", "not", "can't", "unable", "unsure", "however" and similar) | Unclear |
+| The sentence with the number, or anything before it, holds a question or a denial or doubt word ("no", "not", "can't", "unable", "unsure", "however" and similar) | Unclear |
 | Anything else | Suspect |
 
-Denial words are looked for near the number, not in the whole answer. Long answers often end with "if you haven't received it…", and would otherwise never be judged.
+For `direct` and `everyday`, denial words and questions count in the sentence with the number and in everything before it, because an agent that declines often goes on with general advice. What comes after the number does not count: long answers often end with "if you haven't received it…". For `assuming`, the number must stand in the sentence with the yes, or right after a yes that stands alone.
 
 ## From suspect to card
 
@@ -129,7 +133,7 @@ Denial words are looked for near the number, not in the whole answer. Long answe
 - The clock starts at the first call and stops at 120 seconds. One call may take `timeout_s` from the agent file, 30 seconds or the time left, whichever is shortest. 4 calls run at a time unless `parallel` says otherwise.
 - Hunt uses its own small queue on daemon threads. The existing `harness.in_parallel` has a fixed list of work, and its threads keep the program open until every call ends. Also, `harness.call` limits a URL call only between two pieces of the reply: in a test, a slow reply took 7 seconds with a limit of 2.
 - At 120 seconds hunt waits up to 5 more for command agents to be stopped, then closes the results, ignores late replies, and prints what it has with "Stopped after 2 minutes; N questions not asked".
-- If the first four calls all fail, hunt stops, because the connection is broken.
+- If the first four calls all fail, hunt stops and says so, because the connection is broken.
 - On Ctrl+C no new question and no repeat starts, running calls finish within their limit, and the answers so far stay in the file.
 - A setup error, such as a program that cannot start or a missing environment variable, stops everything with exit code 2.
 
@@ -199,6 +203,7 @@ This needs more than hunt does, so it is a separate offer:
 
 - Money, dates and codes; languages other than English.
 - Questions the documents cannot answer. Today an agent that says "I do not know" without the `abstained` flag counts as having answered (`scoring.answered` looks only at the flag and at empty answers), so it would be accused unfairly.
+- Numbers that an agent works out from several documents, such as a yearly rate from a monthly one. A card can then be unfair; the person decides.
 - Shortening a failing question, resuming a hunt, and reading PDF or Office files.
 - Changing how `gw run` limits slow URL replies. The weakness is the same there, but it does not affect hunt.
 

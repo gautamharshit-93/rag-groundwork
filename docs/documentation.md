@@ -18,7 +18,7 @@ rag-groundwork makes those failures visible. It does three things:
 |---|---|---|
 | Skills | 13 | Instructions the assistant follows |
 | Reviewers | 6 | Look for one kind of RAG risk each |
-| Engine | 19 commands, about 2,500 lines | Runs, scores, compares and gates your agent |
+| Engine | 19 commands, about 2,700 lines | Runs, scores, compares and gates your agent |
 | Guard | 1 hook command | Protects the files that decide pass or fail |
 | Example | 1 small agent | Shows a leak, a wrong answer and a failed gate without a model or key |
 
@@ -250,7 +250,7 @@ To see it work first, follow [the shop example](../examples/shop/README.md). Its
 
 | Checked | Result |
 |---|---|
-| Automated tests, Windows, Python 3.14 | All 191 pass |
+| Automated tests, Windows, Python 3.14 | All 428 pass |
 | Automated tests on GitHub: Windows, macOS, Linux | Pass on Python 3.9 and 3.13 |
 | Claude Code | Installed from GitHub; the skills, reviewers and guard tried in live sessions worked |
 | Codex | Installs and lists the skills; guard tested with a stand-in for the model |
@@ -259,6 +259,7 @@ To see it work first, follow [the shop example](../examples/shop/README.md). Its
 
 ### Known gaps
 
+- `hunt` has been tried on small test agents only, not yet on agents written by others.
 - Nobody has yet measured whether work with the skills beats work without them.
 - Installing from GitHub itself has been tested in Claude Code only, not in Codex or Antigravity.
 - The document scan reads plain text formats only, and knows common English wordings of hidden instructions.

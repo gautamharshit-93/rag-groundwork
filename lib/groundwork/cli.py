@@ -124,8 +124,9 @@ def cmd_hunt(args, home):
     missing = job.run()
     cards, counts, conflicts = hunt.results(job)
     answered = counts[hunt.RIGHT] + counts[hunt.UNCLEAR] + counts[hunt.SUSPECT]
-    if job.late:
-        print(f"Stopped after {job.seconds:g} seconds; {missing} questions not answered")
+    if missing or job.late:
+        why = f"after {job.seconds:g} seconds" if job.late else f"because the first {hunt.GIVE_UP} calls failed"
+        print(f"Stopped {why}; {missing} questions not answered")
     if not answered:
         errors = [row["error"] for row in job.rows if row.get("error")]
         raise InputError(f"the agent gave no usable reply, so the hunt stopped: {errors[0] if errors else 'no answer in time'}. "

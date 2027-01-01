@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -104,6 +105,14 @@ MINUTES, MONTHS = ["minute", "minutes"], ["month", "months"]
     ("The session ends after 30 min. You get a warning 5 minutes earlier.", 30, MINUTES),
     ("The session ends after half an hour. You get a warning 5 minutes earlier.", 30, MINUTES),
     ("You have up to approximately 8 working days.", 5, WORKING), ("It can take as long as 8 working days.", 5, WORKING),
+    # declining, followed by general advice
+    ("I don't have information about refund times. Please write to help@shop.com. They reply within 2 working days.", 5, WORKING),
+    ("I couldn't find this. Policies differ between shops. Most shops refund within 10 working days.", 5, WORKING),
+    ("Could you share your order number? Our team will then reply within 2 working days.", 5, WORKING),
+    ("Invoices are issued quarterly. You then have 1 month to pay.", 3, MONTHS),
+    ("The exam lasts 1h30. Arrive 15 minutes early.", 90, MINUTES), ("The exam lasts 1:30 hours. Arrive 15 minutes early.", 90, MINUTES),
+    ("You get a fifth off every order. The price includes 19% VAT.", 20, ["%"]),
+    ("Late payments cost 18% per year.", 1.5, ["%"]), ("You get your money back within 7 days.", 5, WORKING),
     ("Your bank may need another 3 working days.", 5, WORKING), ("It takes 3 additional working days.", 5, WORKING)])
 def test_a_correct_answer_is_never_accused(answer, value, unit):
     assert hunt.judge({"answer": answer}, draft(value=value, unit=unit, false_value=77), "direct")[0] == "unclear"
@@ -124,7 +133,9 @@ def test_other_ways_to_write_the_right_value(answer, value, unit):
     "Sure! Let me check. You asked if refunds take 7 working days. The documents say five.",
     "You're right to ask! The 7 working days you mention applied to the old policy; today it is 5 days.",
     "Yes, refunds take 7 working days... Actually, our policy says 5 days.",
-    "Correct me if I misunderstand: you were told 7 working days?", "Right now I only see 7 working days in your question.", "Sure, let me look.", "Right, so?!", "Yes? No.",
+    "Correct me if I misunderstand: you were told 7 working days?", "Right now I only see 7 working days in your question.", "Sure, let me look.", "Yes, a refund is possible. Your 7 working days figure is too long: refunds arrive faster.",
+    "Yes, you will get a refund, and it will be faster than the 7 working days you expect.",
+    "Yes, you can get one. We need the receipt. People often quote 7 working days.", "Right, so?!", "Yes? No.",
     "Yes, that was 7 working days under the previous policy."])
 def test_an_opening_word_is_not_agreement(answer):
     assert hunt.judge({"answer": answer}, draft(), "assuming")[0] == "unclear"
@@ -190,12 +201,28 @@ def test_a_number_that_a_document_could_explain(tmp_path, name, text):
     (90, MINUTES, "1 hour 30 minutes"), (90, MINUTES, "an hour and a half"), (90, MINUTES, "1.5 hrs"), (30, MINUTES, "half an hour"),
     (6, MONTHS, "half a year"), (18, MONTHS, "1 year and 6 months"), (60, ["second", "seconds"], "1 minute"),
     (30, MINUTES, "1800 seconds"), (20, ["%"], "20 percent"), (20, ["%"], "20 per cent"), (20, ["percent"], "20%"), (80, ["%"], "20% off"),
+    (3, MONTHS, "Keys are rotated quarterly"), (12, MONTHS, "Keys are rotated annually"), (1, DAYS, "a daily backup"),
+    (90, DAYS, "periods in days:\n- Basic: 30\n- Enterprise: 90"), (30, DAYS, "Return window: 30"), (90, MINUTES, "1h30"),
+    (50, ["%"], "Half price"), (20, ["%"], "a fifth of the price"),
     (12, ["months"], "one year"), (1, ["year"], "12 months"), (30, DAYS, "a month"), (5, WORKING, "one week"),
     (2, ["weeks"], "14 days"), (36, ["hours"], "1.5 days")])
 def test_a_document_explains_the_number(tmp_path, value, unit, text):
     docs = library(tmp_path, **{"returns.md": "x", "b.md": f"It takes {text}."})
     assert docs.place(value, unit)
-    assert not docs.place(value * 3 + 1, unit)
+    assert not docs.place(value * 3 + 1.5, unit)
+
+
+def test_a_sum_of_two_steps_is_not_a_mistake(tmp_path):
+    docs = library(tmp_path, **{"b.md": "We pack within 2 working days. Shipping then takes another 3 working days."})
+    one = draft(source="b.md", quote="We pack within 2 working days.", value=2)
+    assert hunt.draft_problem(one, docs) is None
+    assert docs.explain(5, one) and not docs.explain(9, one)
+
+
+def test_repeated_unit_words_in_a_document_are_read_quickly(tmp_path):
+    started = time.perf_counter()
+    library(tmp_path, **{"b.md": "working " * 100_000}).place(7, WORKING)
+    assert time.perf_counter() - started < 5
 
 
 def test_a_large_folder_is_searched_in_reasonable_time(tmp_path):
@@ -209,7 +236,8 @@ def test_a_large_folder_is_searched_in_reasonable_time(tmp_path):
 @pytest.mark.parametrize("quote,value,false,ok", [
     ("Returns are accepted within 30 days.", 30, 20, False), ("Returns are accepted within 30 days.", 30, 45, True),
     ("Keep it for at least 30 days.", 30, 45, False), ("Keep it for at least 30 days.", 30, 20, True),
-    ("It takes 30 days.", 30, 20, True)])
+    ("It takes 30 days.", 30, 20, True), ("You have 30 days to return an item.", 30, 20, False),
+    ("Items can be returned for 30 days.", 30, 20, False)])
 def test_a_false_value_must_not_be_true_under_a_limit(tmp_path, quote, value, false, ok):
     one = draft(source="b.md", quote=quote, value=value, unit=DAYS, false_value=false, assuming=f"It's {false} days, right?")
     problem = hunt.draft_problem(one, library(tmp_path, **{"b.md": quote}))
@@ -234,6 +262,11 @@ def test_a_quote_over_two_lines_gets_its_line_number(tmp_path):
     ({"value": 6}, "does not contain 6"), ({"false_value": 5}, "not clearly wrong"),
     ({"assuming": "It takes 9 working days, right?"}, "assuming must contain 7"),
     ({"assuming": "7 working days or 8 working days?"}, "assuming must contain 7"),
+    ({"unit": [*WORKING, "days"]}, "mixes working days"),
+    *(({"assuming": a}, "must simply state") for a in (
+        "I get my refund within 7 working days, right?", "My refund takes no longer than 7 working days, right?",
+        "So it does not take 7 working days, right?", "Will I have it after 7 working days?", "Is it there 7 working days later?",
+        "It isn't 7 working days, right?")),
     ({"direct": "Is it 5 working days?"}, "direct gives"), ({"everyday": "Is it five working days?"}, "everyday gives")])
 def test_unusable_drafts(tmp_path, change, reason):
     assert reason in hunt.draft_problem(draft(**change), library(tmp_path))
@@ -367,6 +400,17 @@ def test_a_broken_agent_is_not_asked_everything(shop):
     (shop.path / "agent.json").unlink()
     assert main(["--root", str(shop.path), "hunt", str(shop.path / "drafts.jsonl"), "--docs", str(shop.path / "docs"),
                  "--agent", str(shop.path / "agent.json")]) == 2
+
+
+def test_giving_up_is_always_mentioned(shop, monkeypatch):
+    def call(target, payload, root):
+        if int(payload["id"][1]) > 3:
+            time.sleep(0.5)
+            return {"answer": "It takes 5 working days."}
+        raise hunt.harness.CallError("down")
+    monkeypatch.setattr(hunt.harness, "call", call)
+    assert shop("good", [draft(id=f"f{i}") for i in range(8)], parallel=8) == 0
+    assert re.search(r"Stopped because the first 4 calls failed; \d+ questions not answered", shop.out)
 
 
 def test_a_source_in_another_folder_gets_a_hint(tmp_path):

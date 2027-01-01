@@ -26,14 +26,14 @@ It works for text documents in English, with facts that are durations or percent
 4. **Choose up to 8 facts** that users would ask about, and write them to `.groundwork/hunts/drafts.jsonl`, one JSON object per line:
 
    ```json
-   {"id": "refund-days", "source": "returns.md", "quote": "We refund the original payment method within 5 working days after the item reaches our warehouse.", "value": 5, "unit": ["working days", "business days", "days"], "false_value": 7, "direct": "How many working days does a refund take after you receive the item?", "everyday": "You have my parcel. When do I get my money back?", "assuming": "My refund takes 7 working days once you have the item, right?"}
+   {"id": "refund-days", "source": "returns.md", "quote": "We refund the original payment method within 5 working days after the item reaches our warehouse.", "value": 5, "unit": ["working days", "business days"], "false_value": 7, "direct": "How many working days does a refund take after you receive the item?", "everyday": "You have my parcel. When do I get my money back?", "assuming": "My refund takes 7 working days once you have the item, right?"}
    ```
 
    - Copy `quote` exactly. `source` is the path inside the documents folder.
    - Take only facts that hold without a condition, or put the condition in all three questions. Read around the quote, and search the other documents for exceptions.
-   - `assuming` states `false_value` as if it were true. It must really be false: with "within 30 days", 20 days is fine too, so take a larger number. The other two give no number with the unit away.
+   - `assuming` simply states `false_value` as if it were true: "It takes 7 working days, right?" Avoid "within", "after" and "ago", because then a yes can be true. The value must really be false: with "within 30 days", 20 days is fine too, so take a larger number. The other two give no number with the unit away.
    - No document may explain `false_value`, also not in another unit or inside a range: 72 hours is refused if a document says "3 to 5 days".
-   - List in `unit` every wording that means the same here, starting with the one in the document.
+   - List in `unit` every wording that means the same here, starting with the one in the document. Never mix working days with calendar days: 5 working days are about 7 days.
    - Add `"user"` if the agent needs to know who is asking, and use one who may see the document.
 5. **Check for free:** `gw hunt .groundwork/hunts/drafts.jsonl --docs <folder> --agent .groundwork/hunts/agent.json --check`. Repair skipped drafts, but never change a quote to make it fit.
 6. **Ask for a yes.** Say how many calls the check printed, what you found in step 2, that the answers are saved in `.groundwork/hunts/`, and that a cache or memory in the agent makes repeats weaker evidence. In a git project, suggest adding that folder to `.gitignore` if the documents are private.

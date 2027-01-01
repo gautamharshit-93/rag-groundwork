@@ -47,7 +47,7 @@ Left out on purpose because they are not about RAG: browser control, visual desi
 
 | | How | Result |
 |---|---|---|
-| Script, guard, launchers, release zip, example | 191 automated tests on Windows, Python 3.14; most of them also on 3.12 | pass |
+| Script, guard, launchers, release zip, example | 428 automated tests on Windows, Python 3.14; most of them also on 3.12 | pass |
 | Damaged and random input | hundreds of rounds of random changes to every file, through 15 commands | no crash; clear messages |
 | Large input | logs of 100,000 rows, shell commands of 200 KB | works; the guard needs under a second |
 | Installing from GitHub | An `owner/repository` address installs in Claude Code and Codex, and a clone for Antigravity, with the address redirected to a local copy | works; from GitHub itself **only tried in Claude Code**, where it works, including in VS Code |
@@ -59,7 +59,7 @@ Left out on purpose because they are not about RAG: browser control, visual desi
 
 ## Known gaps
 
-- `hunt` has only been tried on small test agents. Nobody knows yet how often it finds something in a good agent, or how often a person finds a card unfair. It reads numbers by rule, in English, for durations and percentages only.
+- `hunt` has only been tried on small test agents. Nobody knows yet how often it finds something in a good agent, or how often a person finds a card unfair. It reads numbers by rule, in English, for durations and percentages only. It misses real mistakes on purpose when it is not sure, and a card can still be unfair, for example when the agent added up steps from several documents. That is why a person decides.
 - Nobody has compared the skills with working without them. The live trials were single runs that show the skills work, not that they help.
 - The skills have not run with a real Codex or Antigravity model.
 - The guard recognises shell commands by pattern. It stops accidents, not someone who wants past it.

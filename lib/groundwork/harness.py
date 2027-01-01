@@ -108,7 +108,7 @@ def call(target, payload, root):
         text = call_url(target["url"], target["headers_env"], payload, target["timeout_s"])
     try:
         reply = json.loads(text)
-    except json.JSONDecodeError:
+    except ValueError:  # also a number with thousands of digits
         raise CallError(f"did not answer with JSON: {text.strip()[:120]!r}")
     if not isinstance(reply, dict):
         raise CallError("answered with JSON that is not an object")
