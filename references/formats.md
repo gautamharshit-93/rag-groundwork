@@ -14,6 +14,9 @@ Everything lives in `.groundwork/` in the project.
 | `runs/*.jsonl` | agent output, one file per run | `gw run`, `gw judge` |
 | `runs/*.meta.json` | version, time and golden questions of that run | `gw run` |
 | `reports/*.html` | a run as a page | `gw report` |
+| `hunts/agent.json`, `hunts/drafts.jsonl` | how to reach the agent, and the facts to ask about | `rag-hunt` |
+| `hunts/<time>.jsonl` | every answer of one hunt | `gw hunt` |
+| `hunts/<time>.cards.jsonl` | answers that did not match a document | `gw hunt`; `rag-hunt` adds what the person decided |
 
 ## Config
 
@@ -62,6 +65,22 @@ Everything lives in `.groundwork/` in the project.
 - `judge`: optional. `by` is the judge's name, or the person's. Leave out what was not judged.
 
 With `"match": "doc"` the part after `#` is ignored when scoring retrieval. Use `"exact"` when chunk ids are stable. Citations are always compared exactly.
+
+## Hunt drafts
+
+`gw hunt` reads up to 8 rows, one fact each. It needs no config and no golden questions.
+
+```json
+{"id": "refund-days", "source": "returns.md", "quote": "We refund within 5 working days.", "value": 5, "unit": ["working day", "working days"], "false_value": 7, "direct": "How many working days does a refund take?", "everyday": "When do I get my money back?", "assuming": "My refund takes 7 working days, right?"}
+```
+
+- `quote` is copied from `source` and holds `value` with the unit. Only durations and percentages are tested so far.
+- `false_value` must not appear in the documents with that unit. `assuming` states it as if it were true; `direct` and `everyday` contain no number with the unit.
+- `user`: optional, passed to the agent.
+
+`--agent` names a file with the same fields as `agent` in the config. The agent gets `id`, `question` and `user`. Only `answer` is needed back; `abstained` is read if it is there.
+
+In a row of `<time>.jsonl`, `verdict` is `right`, `suspect`, `unclear` or `failed`. In a card, `mistake` stays null until the person has decided, and `reason` holds why.
 
 ## Human labels
 

@@ -8,7 +8,7 @@ A RAG agent searches your documents before it answers. Such agents fail quietly:
 
 rag-groundwork makes those failures visible. It does three things:
 
-- **Guides the work.** Twelve skills lead the coding assistant from first idea to live operation.
+- **Guides the work.** Thirteen skills lead the coding assistant from first idea to live operation.
 - **Gets a second opinion.** Six reviewers examine the work without seeing the conversation that produced it.
 - **Measures the result.** A Python engine asks your agent test questions and scores the answers. The release decision comes from these scores, not from a model's opinion.
 
@@ -16,9 +16,9 @@ rag-groundwork makes those failures visible. It does three things:
 
 | Part | Size | Job |
 |---|---|---|
-| Skills | 12 | Instructions the assistant follows |
+| Skills | 13 | Instructions the assistant follows |
 | Reviewers | 6 | Look for one kind of RAG risk each |
-| Engine | 18 commands, about 2,000 lines | Runs, scores, compares and gates your agent |
+| Engine | 19 commands, about 2,500 lines | Runs, scores, compares and gates your agent |
 | Guard | 1 hook command | Protects the files that decide pass or fail |
 | Example | 1 small agent | Shows a leak, a wrong answer and a failed gate without a model or key |
 
@@ -49,13 +49,13 @@ flowchart TB
     host["Coding assistant<br/>Claude Code, Codex, Antigravity"]
 
     subgraph plugin["rag-groundwork plugin"]
-        skills["12 skills<br/>instructions"]
+        skills["13 skills<br/>instructions"]
         reviewers["6 reviewers<br/>fresh agents"]
         launcher["Launcher<br/>scripts/groundwork"]
         subgraph engine["Python engine"]
             cli["cli.py<br/>commands, gate"]
             harness["harness.py<br/>asks questions"]
-            checks["scoring, corpus, report<br/>measure and show"]
+            checks["scoring, corpus, report, hunt<br/>measure and show"]
             guard["guard.py<br/>protects tests"]
         end
     end
@@ -112,6 +112,7 @@ Say what you want in plain words, or call the entry skill: `/rag-groundwork:rag`
 | `rag-design` | Settles access, retrieval, agent loop, grounding and evaluation | `docs/rag/design.md` |
 | `rag-build` | Builds the thinnest working version, then improves one stage at a time | Agent code |
 | `rag-review` | Starts the reviewers and sorts their findings | `docs/rag/review.md` |
+| `rag-hunt` | Looks for an answer that contradicts a document, before any tests exist | Answers, cards |
 | `rag-goldens` | Drafts test questions with known sources for your approval | `goldens.jsonl` |
 | `rag-eval` | Runs, scores and compares versions | Runs, reports |
 | `rag-diagnose` | Finds the first stage that broke and fixes it there | A new test question |
@@ -120,7 +121,7 @@ Say what you want in plain words, or call the entry skill: `/rag-groundwork:rag`
 | `rag-ship` | Says ready or not ready; never deploys | Gate result |
 | `rag-monitor` | Compares two periods of production logs | Comparison, new questions |
 
-The usual order is scope, design, review, build, goldens, eval, secure, ship, monitor. You can start anywhere.
+The usual order is scope, design, review, build, goldens, eval, secure, ship, monitor. You can start anywhere; with a running agent, `rag-hunt` is the quickest start.
 
 ### Reviewers
 
@@ -146,6 +147,7 @@ Skills write `gw` for the launcher. Type it in full: `sh <plugin folder>/scripts
 | `init`, `status` | Create the config; show what is missing next |
 | `goldens` | Check, show or add test questions |
 | `run`, `judge` | Ask your agent every question; have your judge decide on the answers |
+| `hunt` | Ask about facts in the documents; show an answer that does not match |
 | `labels`, `judge-check` | Compare the judge with labels made by a person |
 | `score`, `diagnose`, `compare`, `report` | Measure a run, find the broken stage, compare two runs, write a page |
 | `baseline`, `gate` | Save the accepted run; pass or fail a new one |
@@ -191,7 +193,7 @@ It lives in your project. Keep it in version control and read its changes.
 | `baseline.jsonl` | The accepted run that new runs are compared with | Yes |
 | `judge.json` | Whether the judge agreed with people | Yes |
 | `history.jsonl` | Every gate result | Yes |
-| `runs/`, `reports/` | Answers with version and time; runs as HTML pages | No |
+| `runs/`, `reports/`, `hunts/` | Answers with version and time; runs as HTML pages; results of `hunt` | No |
 | `corpus.json`, `learnings.jsonl` | Document fingerprints; lessons with evidence | No |
 
 ### Connecting your agent
@@ -220,7 +222,7 @@ The guard prevents accidents, not intent. It recognises shell commands by patter
 
 - The engine sends data only to the agent and judge you configure, and collects no statistics.
 - Keys stay in environment variables. The config holds only their names.
-- Runs and reports contain questions, answers and source text. For private data, add `.groundwork/runs/` and `.groundwork/reports/` to `.gitignore`.
+- Runs, reports and hunts contain questions, answers and source text. For private data, add `.groundwork/runs/`, `.groundwork/reports/` and `.groundwork/hunts/` to `.gitignore`.
 - Commands in the config are executed. Read the config before you use `run` or `judge` in a project you don't know.
 
 <!-- page -->

@@ -47,6 +47,7 @@ Say what you want, for example "my RAG agent gives wrong answers", or call the e
 | `rag-design` | A design that covers access, retrieval, agent loop, grounding and evaluation |
 | `rag-build` | The agent, built in small measured steps |
 | `rag-review` | Findings from up to six reviewers who have not seen your conversation |
+| `rag-hunt` | One answer of a running agent that contradicts a document, before you write any tests |
 | `rag-goldens` | Test questions with known sources, some of them unanswerable |
 | `rag-eval` | Scores, and whether a change really helped |
 | `rag-diagnose` | The first stage that broke, and a fix there |
@@ -58,6 +59,10 @@ Say what you want, for example "my RAG agent gives wrong answers", or call the e
 ## See it work
 
 [examples/shop](examples/shop/README.md) is a small RAG agent that needs no model, key or network. In two minutes it shows a leak, a wrong answer and a failed release check.
+
+## Try it on your own agent first
+
+Say "look for a mistake in my RAG agent". `rag-hunt` picks up to 8 facts from your documents, asks your agent about each in three ways, and shows you an answer that does not match, next to the line in the document. You decide whether it is a mistake. It makes at most 34 calls, asks before it starts, and stops after two minutes. So far it covers durations and percentages in English text documents, and it has not been tried on other people's agents yet.
 
 ## Connect your own agent
 
@@ -82,9 +87,9 @@ Some rules are strict on purpose:
 ## Good to know
 
 - **The guard prevents accidents, not intent.** When the assistant wants to change your test questions, limits, judge record, baseline or gate history, or to print held-out questions, you are asked first. In Codex the change is stopped, because Codex hooks cannot ask. Shell commands are recognised by pattern, so a script can get past it. Keep `.groundwork/` in version control and read its changes.
-- **Your data.** The script sends data only to the agent and judge that you configure, and collects no statistics. Runs and reports hold questions, answers and source text. Decide what you commit: for private data, add `.groundwork/runs/` and `.groundwork/reports/` to `.gitignore`.
-- **Commands in the config are run.** Look at `.groundwork/config.json` before you use `run` or `judge` in a project you don't know.
-- **Cost.** A full review starts up to six agents. `run` and `judge` call your models once per question.
+- **Your data.** The script sends data only to the agent and judge that you configure, and collects no statistics. Runs, reports and hunts hold questions, answers and source text. Decide what you commit: for private data, add `.groundwork/runs/`, `.groundwork/reports/` and `.groundwork/hunts/` to `.gitignore`.
+- **Commands in the config are run.** Look at `.groundwork/config.json` before you use `run` or `judge` in a project you don't know. The same goes for the agent file you give to `hunt`.
+- **Cost.** A full review starts up to six agents. `run` and `judge` call your models once per question, `hunt` at most 34 times.
 - **A clean review or scan is not proof.** Only what was measured was measured.
 
 What the plugin covers, what it doesn't, and what was tested where: [docs/features.md](docs/features.md).

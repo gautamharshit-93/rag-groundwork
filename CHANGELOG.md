@@ -1,5 +1,10 @@
 # Changes
 
+## Not released yet
+
+- New skill `rag-hunt` and command `hunt`: finds an answer that contradicts a document, without test questions or a config.
+  It has been tested with small test agents, not yet on agents written by others.
+
 ## 1.0.0
 
 - Works in Claude Code, Codex and Antigravity.

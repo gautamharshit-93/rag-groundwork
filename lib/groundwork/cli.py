@@ -9,7 +9,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import __version__, corpus, files, guard, harness, report, scoring
+from . import __version__, corpus, files, guard, harness, hunt, report, scoring
 from .files import DEFAULT_CONFIG, HOME, InputError, JUDGED, METRICS
 from .scoring import LOWER_IS_BETTER, RELATIVE, mean
 
@@ -95,6 +95,59 @@ def cmd_judge(args, home):
         print(f"FAIL  {name}: {reason}")
     print(f"{count} verdicts added, {len(skipped)} skipped, {len(failed)} failed")
     return 1 if skipped or failed else 0
+
+
+# ---------- looking for one mistake, before there are golden questions ----------
+
+def cmd_hunt(args, home):
+    drafts, library = hunt.read_drafts(args.drafts), hunt.Library(args.docs)
+    target = hunt.connection(args.agent, lambda: files.load_config(home))
+    ready = []
+    for draft in drafts:
+        problem = hunt.draft_problem(draft, library)
+        if problem:
+            print(f"SKIP  {draft['id']}: {problem}")
+        else:
+            ready.append(draft)
+    print(f"{len(library.documents)} documents read, {len(library.unreadable)} not readable as text")
+    if not ready:
+        raise InputError("no usable draft, so nothing was asked")
+    first, repeats = len(ready) * len(hunt.WORDINGS), 2 * min(len(ready), hunt.MAX_REPEATED)
+    if args.check:
+        print(f"{len(ready)} drafts ready, {len(drafts) - len(ready)} skipped. A hunt would make {first} calls, "
+              f"and at most {first + repeats} with repeats. Nothing was asked.")
+        return 0
+    path, cards_path = hunt.new_files(home / "hunts")
+    job = hunt.Hunt(ready, library, target, home.parent, lambda row: files.append_jsonl(path, row),
+                    lambda text: print(text, file=sys.stderr))
+    missing = job.run()
+    cards, counts, conflicts = hunt.results(job)
+    answered = counts[hunt.RIGHT] + counts[hunt.UNCLEAR] + counts[hunt.SUSPECT]
+    if missing:
+        print(f"Stopped after {job.seconds:g} seconds; {missing} questions not answered")
+    if not answered:
+        errors = [row["error"] for row in job.rows if row.get("error")]
+        raise InputError(f"the agent gave no usable reply: {errors[0] if errors else 'no answer in time'}")
+    if cards:
+        files.write_jsonl(cards_path, cards)
+        print(f"\n{cards[0]['card']}\n  Is this a mistake?\n")
+        if len(cards) > 1:
+            print(f"{len(cards) - 1} more in {cards_path}")
+    print(f"{answered} questions answered, {counts[hunt.FAILED]} failed: {counts[hunt.RIGHT]} as in the document, "
+          f"{counts[hunt.UNCLEAR]} unclear, {counts[hunt.SUSPECT]} different. {counts['repeats']} repeats.")
+    for name, text in (("unstable", "different, but not every time"), ("not fully repeated", "different, but not fully repeated"),
+                       ("not repeated", "different, but not repeated")):
+        if counts[name]:
+            print(f"{counts[name]} {text}")
+    for draft, row in conflicts:
+        other = row["conflict"]
+        print(f"Possible conflict, please check: to \"{hunt.shorten(row['question'])}\" the agent said {row['number']:g} {draft['unit'][-1]}.\n"
+              f"  {draft['document']}, line {draft['line']}: {hunt.shorten(draft['quote'])}\n"
+              f"  {other['source']}, line {other['line']}: {other['text']}")
+    if not cards:
+        print("No mismatch found. This does not show that the agent is right.")
+    print(f"answers: {path}")
+    return 1 if cards else 0
 
 
 # ---------- checking the judge ----------
@@ -604,6 +657,11 @@ def build_parser():
     sub.add_argument("name")
     sub.add_argument("--limit", type=count, help="only the first N questions, as a trial")
     sub.add_argument("--resume", action="store_true", help="finish an interrupted run or a trial")
+    sub = add("hunt", cmd_hunt, "ask about facts in the documents, and show one answer that does not match")
+    sub.add_argument("drafts", help="up to 8 facts, one JSON object per line")
+    sub.add_argument("--docs", required=True, help="folder with the documents")
+    sub.add_argument("--agent", help="JSON file that says how to reach the agent (default: agent in the config)")
+    sub.add_argument("--check", action="store_true", help="only check the input and count the calls")
     sub = add("judge", cmd_judge, "have your judge decide on the answers of a run", "dev")
     sub.add_argument("run")
     sub.add_argument("--metric", choices=JUDGED, required=True)

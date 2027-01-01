@@ -1,0 +1,4 @@
+interface:
+  display_name: "RAG: hunt"
+  short_description: "Find one answer that contradicts a document"
+  default_prompt: "Use $rag-hunt to look for a mistake in my RAG agent."

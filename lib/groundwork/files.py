@@ -117,24 +117,25 @@ def is_texts(value):
     return isinstance(value, list) and all(isinstance(v, str) for v in value)
 
 
-def check_target(part, name):
-    """Return how to reach the agent or judge, with defaults filled in. Name says which one."""
+def check_target(part, name, label=None):
+    """Return how to reach the agent or judge, with defaults filled in. The label starts the error messages."""
+    label = label or f"config: {name}"
     if not isinstance(part, dict) or set(part) - set(DEFAULT_CONFIG[name]):
-        raise InputError(f"config: {name} may hold only {', '.join(DEFAULT_CONFIG[name])}")
+        raise InputError(f"{label} may hold only {', '.join(DEFAULT_CONFIG[name])}")
     part = {**DEFAULT_CONFIG[name], **part}
     if part["command"] is not None and (not is_texts(part["command"]) or not part["command"]):
-        raise InputError(f'config: {name}.command must be a list, such as ["python", "agent.py"]')
+        raise InputError(f'{label}.command must be a list, such as ["python", "agent.py"]')
     if part["url"] is not None and not re.match(r"https?://", str(part["url"])):
-        raise InputError(f"config: {name}.url must start with http:// or https://")
+        raise InputError(f"{label}.url must start with http:// or https://")
     if part["command"] and part["url"]:
-        raise InputError(f"config: {name} has both a command and a url; keep one")
+        raise InputError(f"{label} has both a command and a url; keep one")
     if not is_number(part["timeout_s"]) or part["timeout_s"] <= 0:
-        raise InputError(f"config: {name}.timeout_s must be above 0")
+        raise InputError(f"{label}.timeout_s must be above 0")
     if type(part["parallel"]) is not int or not 1 <= part["parallel"] <= 64:
-        raise InputError(f"config: {name}.parallel must be from 1 to 64")
+        raise InputError(f"{label}.parallel must be from 1 to 64")
     headers = part["headers_env"]
     if not isinstance(headers, dict) or not is_texts(list(headers.values())):
-        raise InputError(f'config: {name}.headers_env must map headers to variable names, '
+        raise InputError(f'{label}.headers_env must map headers to variable names, '
                          'such as {"Authorization": "MY_KEY"}')
     return part
 

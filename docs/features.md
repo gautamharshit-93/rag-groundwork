@@ -22,6 +22,7 @@ rag-groundwork is called groundwork for short here. EGM is the Elephant-Goldfish
 | Questions that must be declined | no | no | `abstain_ok`, `false_abstain` |
 | Leaks per user | no | no | `access_ok`, `no_leak`, `rag-secure` |
 | Document and index checks | no | no | `corpus`, `chunks` |
+| A first mistake before any test questions exist | no | no | `hunt`, `rag-hunt` |
 
 Left out on purpose because they are not about RAG: browser control, visual design, general release tooling, office-hours and founder advice.
 
@@ -58,6 +59,7 @@ Left out on purpose because they are not about RAG: browser control, visual desi
 
 ## Known gaps
 
+- `hunt` has only been tried on small test agents. Nobody knows yet how often it finds something in a good agent, or how often a person finds a card unfair. It reads numbers by rule, in English, for durations and percentages only.
 - Nobody has compared the skills with working without them. The live trials were single runs that show the skills work, not that they help.
 - The skills have not run with a real Codex or Antigravity model.
 - The guard recognises shell commands by pattern. It stops accidents, not someone who wants past it.

@@ -26,6 +26,7 @@ Find the next useful step and begin it. Don't make the user learn the skill name
 | Someone may see what they should not, or a document may hold instructions | `rag-secure` |
 | They want to release or merge a change to the agent | `rag-ship` |
 | It is live and they want to know how it does | `rag-monitor` |
+| An agent runs, there are no golden questions, and they wonder whether it makes mistakes | `rag-hunt` |
 | They ask whether a change helped, or how good it is | `rag-eval`, or `rag-goldens` first if there are none |
 | The design, code or documents may have moved apart | `rag-drift` |
 | A design exists and no fresh reviewer has read it | `rag-review` |
@@ -35,4 +36,4 @@ Find the next useful step and begin it. Don't make the user learn the skill name
 
 4. Say in one sentence which step you chose and why. Read `skills/<step>/SKILL.md` and follow it.
 
-If an agent already runs but has no golden questions, say so: until it has some, nobody can tell whether a change helps.
+If an agent already runs but has no golden questions, say so: until it has some, nobody can tell whether a change helps. `rag-hunt` is the quickest way to show why that matters.
