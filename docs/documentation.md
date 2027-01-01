@@ -249,10 +249,11 @@ To see it work first, follow [the shop example](../examples/shop/README.md). Its
 | Checked | Result |
 |---|---|
 | Automated tests, Windows, Python 3.14 | All 191 pass |
+| Automated tests on GitHub: Windows, macOS, Linux | Pass on Python 3.9 and 3.13 |
 | Claude Code | Skills, reviewers and guard worked in live sessions |
 | Codex | Installs and lists the skills; guard tested with a stand-in for the model |
 | Antigravity | Checked against its documentation; not yet loaded in the app |
-| macOS, Linux, Python 3.9 to 3.11 | Not run there yet |
+| Live sessions on macOS or Linux | Not tried yet |
 
 ### Known gaps
 

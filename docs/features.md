@@ -53,8 +53,8 @@ Left out on purpose because they are not about RAG: browser control, visual desi
 | Claude Code 2.1.358 | validator; live sessions with a small model | skills and reviewers load; guard blocked an edit and a read; one diagnosis, one review and one ship check ran correctly |
 | Codex CLI 0.180 | real install; its own hook runner with a stand-in for the model | all skills listed; guard stopped a protected edit and a protected shell command, and let another edit through |
 | Antigravity | files checked against its documentation; hook command run the way it says it runs hooks | **not loaded in the app** |
-| Linux and macOS | shell script and hook command run in Git Bash; CI is set up for both | **not run there** |
-| Python 3.9 to 3.11 | syntax and minimum version checked | **not run there** |
+| Linux and macOS | automated tests on GitHub's machines, Python 3.9 and 3.13 | pass; **not tried there in a live session** |
+| Python 3.9 | automated tests on Windows, Linux and macOS | pass; 3.10 and 3.11 were **not run** |
 
 ## Known gaps
 
