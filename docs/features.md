@@ -64,4 +64,3 @@ Left out on purpose because they are not about RAG: browser control, visual desi
 - `corpus lint` finds common wordings of hidden instructions, in English. It cannot show that documents are harmless. It does not read PDF or Office files.
 - Multi-turn conversations are tested one answer at a time, with earlier turns supplied.
 - There are no ready-made connectors for vector stores or frameworks. The agent is called from outside, so any works, but `chunks` needs an export.
-- The plugin has no licence yet. Its owner has to choose one before it is published.

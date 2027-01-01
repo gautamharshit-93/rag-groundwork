@@ -99,3 +99,7 @@ python tools/build.py --dist   # release zip
 ```
 
 Ideas came from two other projects; see [NOTICE.md](NOTICE.md).
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).

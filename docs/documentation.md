@@ -260,7 +260,6 @@ To see it work first, follow [the shop example](../examples/shop/README.md). Its
 - Nobody has yet measured whether work with the skills beats work without them.
 - Installing from GitHub itself has not been tested, only from a local copy.
 - The document scan reads plain text formats only, and knows common English wordings of hidden instructions.
-- There is no licence yet. Choose one before you publish.
 
 ### Maintaining the plugin
 
@@ -272,3 +271,5 @@ To see it work first, follow [the shop example](../examples/shop/README.md). Its
 | The engine | `lib/groundwork/` | Run the tests |
 
 Run the tests with `python -m pytest tests`. Pack a release with `python tools/build.py --dist`.
+
+Licence: MIT, see [LICENSE](../LICENSE).
