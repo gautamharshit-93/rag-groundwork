@@ -170,7 +170,8 @@ def test_replies_without_an_answer(reply, verdict):
 
 @pytest.mark.parametrize("text", [
     "one hundred and " * 20_000, "1," * 100_000, "1, " * 100_000, ", , " * 100_000, "5 working " * 50_000, "<a " * 100_000,
-    "<!--" * 100_000, "1/" * 100_000, "_" * 200_000, "a " * 200_000, "to or and " * 50_000, "no. " * 100_000])
+    "<!--" * 100_000, "1/" * 100_000, "_" * 200_000, "a " * 200_000, "to or and " * 50_000, "no. " * 100_000],
+    ids=lambda text: text[:12])  # a long name breaks pytest on Windows with Python 3.9
 def test_hostile_text_is_read_quickly(text):
     started = time.perf_counter()
     hunt.judge({"answer": text + " 8 working days"}, draft(), "direct")
