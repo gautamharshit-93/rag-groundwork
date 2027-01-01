@@ -101,7 +101,7 @@ def cmd_judge(args, home):
 
 def cmd_hunt(args, home):
     drafts, library = hunt.read_drafts(args.drafts), hunt.Library(args.docs)
-    target = hunt.connection(args.agent, lambda: files.load_config(home))
+    target = hunt.connection(args.agent, lambda: files.load_config(home), home.parent)
     ready = []
     for draft in drafts:
         problem = hunt.draft_problem(draft, library)
@@ -118,35 +118,51 @@ def cmd_hunt(args, home):
               f"and at most {first + repeats} with repeats. Nothing was asked.")
         return 0
     path, cards_path = hunt.new_files(home / "hunts")
+    sys.stdout.flush()  # captured output should keep its order
     job = hunt.Hunt(ready, library, target, home.parent, lambda row: files.append_jsonl(path, row),
                     lambda text: print(text, file=sys.stderr))
     missing = job.run()
     cards, counts, conflicts = hunt.results(job)
     answered = counts[hunt.RIGHT] + counts[hunt.UNCLEAR] + counts[hunt.SUSPECT]
-    if missing:
+    if job.late:
         print(f"Stopped after {job.seconds:g} seconds; {missing} questions not answered")
     if not answered:
         errors = [row["error"] for row in job.rows if row.get("error")]
-        raise InputError(f"the agent gave no usable reply: {errors[0] if errors else 'no answer in time'}")
+        raise InputError(f"the agent gave no usable reply, so the hunt stopped: {errors[0] if errors else 'no answer in time'}. "
+                         f"Commands run in {home.parent}")
     if cards:
         files.write_jsonl(cards_path, cards)
         print(f"\n{cards[0]['card']}\n  Is this a mistake?\n")
         if len(cards) > 1:
-            print(f"{len(cards) - 1} more in {cards_path}")
+            print(f"{len(cards) - 1} more in the cards file")
     print(f"{answered} questions answered, {counts[hunt.FAILED]} failed: {counts[hunt.RIGHT]} as in the document, "
           f"{counts[hunt.UNCLEAR]} unclear, {counts[hunt.SUSPECT]} different. {counts['repeats']} repeats.")
     for name, text in (("unstable", "different, but not every time"), ("not fully repeated", "different, but not fully repeated"),
                        ("not repeated", "different, but not repeated")):
         if counts[name]:
             print(f"{counts[name]} {text}")
+    shown = set()
     for draft, row in conflicts:
+        if draft["id"] in shown:
+            continue
+        shown.add(draft["id"])
         other = row["conflict"]
-        print(f"Possible conflict, please check: to \"{hunt.shorten(row['question'])}\" the agent said {row['number']:g} {draft['unit'][-1]}.\n"
+        print(f"\nPossible conflict, please check. Either the documents disagree, or the agent used the wrong passage:\n"
+              f"  Asked     {hunt.shorten(row['question'])}\n  Answered  {hunt.shorten(row['answer'])}\n"
               f"  {draft['document']}, line {draft['line']}: {hunt.shorten(draft['quote'])}\n"
               f"  {other['source']}, line {other['line']}: {other['text']}")
     if not cards:
-        print("No mismatch found. This does not show that the agent is right.")
-    print(f"answers: {path}")
+        rows = hunt.worth_a_look(job)
+        if rows:
+            print("\nNot confirmed, but worth a look:")
+        for row in rows:
+            what = "different" if row["verdict"] == hunt.SUSPECT else "unclear"
+            print(f"  Asked     {hunt.shorten(row['question'])}\n  Answered  {hunt.shorten(row['answer'])}  ({what})")
+        if counts[hunt.SUSPECT]:
+            print(f"\nNo confirmed mismatch, but {counts[hunt.SUSPECT]} answers differ from the document. Please read them.")
+        else:
+            print("\nNo mismatch found. This does not show that the agent is right.")
+    print(f"answers: {path}" + (f"\ncards: {cards_path}" if cards else ""))
     return 1 if cards else 0
 
 
@@ -714,6 +730,7 @@ def main(argv=None):
     try:
         return args.function(args, Path(args.root).resolve() / HOME)
     except (InputError, OSError, UnicodeDecodeError) as error:
+        sys.stdout.flush()
         print(f"groundwork: {error}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:

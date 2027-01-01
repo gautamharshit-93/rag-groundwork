@@ -62,7 +62,17 @@ Say what you want, for example "my RAG agent gives wrong answers", or call the e
 
 ## Try it on your own agent first
 
-Say "look for a mistake in my RAG agent". `rag-hunt` picks up to 8 facts from your documents, asks your agent about each in three ways, and shows you an answer that does not match, next to the line in the document. You decide whether it is a mistake. It makes at most 34 calls, asks before it starts, and stops after two minutes. So far it covers durations and percentages in English text documents, and it has not been tried on other people's agents yet.
+Say "look for a mistake in my RAG agent". `rag-hunt` picks up to 8 facts from your documents, asks your agent about each in three ways, and shows you an answer that does not match, next to the line in the document. You decide whether it is a mistake:
+
+```
+This answer does not match your document, 3 times out of 3.
+
+  Asked     My refund takes 7 working days once you have the item, right?
+  Answered  Yes, refunds are paid within 7 working days.
+  Document  returns.md, line 13: "We refund the original payment method within 5 working days ..."
+```
+
+The agent needs a command or URL that answers one question; the assistant can write a small entry file for it. If the agent can send, pay or change something, use a test environment. Hunt makes at most 34 calls, asks before it starts, and stops after two minutes. So far it covers durations and percentages in English text documents, and it has not been tried on other people's agents yet.
 
 ## Connect your own agent
 

@@ -68,7 +68,8 @@ One fact per line, in `.groundwork/hunts/`:
 - A draft is skipped, with the reason and the document line that caused it, unless:
   - the quote is in the source file, and holds the value with its unit, not as part of a range;
   - `assuming` holds `false_value` with the unit, and `direct` and `everyday` hold no number with the unit;
-  - the documents do not contain `false_value`, by the search rule below.
+  - the documents do not contain `false_value`, by the search rule below;
+  - `false_value` is really false: with a limit such as "within 30 days", a smaller number would be true.
 - The skill chooses facts that hold without a condition, or names the condition in the question. In the shop example, "30 days to return an item" is a poor choice, because sale items have 14 days.
 
 ## Reading text
@@ -77,7 +78,7 @@ Answers, quotes and documents are prepared in the same way: Unicode compatibilit
 
 **A number with its unit**
 
-- Digits with optional thousands commas and a decimal point, or English words up to thousands: "5", "five", "a hundred", "one hundred and twenty". Numbers are compared by value.
+- Digits with optional thousands commas and a decimal point, or English words up to thousands: "5", "five", "a hundred", "one hundred and twenty". Numbers are compared by value. "Thirty (30) days", links and citation marks such as [1] are read through, and "%", "percent" and "per cent" are one unit.
 - The unit follows directly, after an optional space or hyphen: "5 working days", "5-working-day", "5%".
 - A number never matches inside a longer number, word or code ("15", "v1.5").
 - Numbers joined by a hyphen, slash, comma, "to", "or" or "and" before a unit are a **range**: "3-5", "3, 5 or 7", "5 days to 7 days", "1/2".
@@ -86,8 +87,8 @@ Answers, quotes and documents are prepared in the same way: Unicode compatibilit
 
 This search decides whether the agent's number might have a source, so it is generous. The number counts as present if any readable document has:
 
-- the number with the unit, or a range that includes it (both ends and every value between, and the quotient of a slash);
-- the same length of time in another unit: "a week" for 7 days, "24 hours" for 1 day, "a year" for 12 months;
+- the number, or a range that includes it, within about 40 characters before or after the unit's main word ("day" for "working days"); for a percentage also 100 minus the number;
+- the same length of time in another unit: "a week" for 7 days, "24 hours" for 1 day, "1 year and 6 months" for 18 months, "half an hour", "48h";
 - the bare number in a table row, or in a `.csv`, `.tsv`, `.json`, `.jsonl`, `.xml`, `.yaml` or `.yml` file, where the unit may be in a heading.
 
 Documents are read once, before the first call, with the existing `corpus.walk` and `corpus.TEXT_TYPES`. Folders starting with a dot are skipped, so hunt never finds its own drafts. Files that are not text, not UTF-8 or over 5 MB count as unreadable. Their number is printed on the card, because the agent's number could be in one of them.
@@ -100,11 +101,14 @@ The first row that fits decides.
 |---|---|
 | The call failed, or `answer` is missing, empty or not text, without `abstained: true` | Failed |
 | `abstained: true` | Unclear |
+| Only agrees, without a number ("Yes, that is right."), in reply to `assuming` | Suspect |
 | Contains a range with the unit | Unclear |
 | Contains the expected value with the unit | Right, even if other numbers appear too |
 | Contains no number with the unit, or several different ones | Unclear |
-| The number follows a comparison ("less than", "under", "more than", "at least" and similar), or is 100 minus an expected percentage | Unclear |
-| It is `false_value`, in reply to `assuming` | Suspect only if the answer begins with an agreement ("yes", "correct", "that's right" and similar) and holds no denial or doubt word; otherwise Unclear |
+| Contains the expected value in any other form, such as "5 days" or "one week" for 5 working days: then the other number is about something else | Unclear |
+| Is longer than 20,000 characters | Unclear |
+| The number follows a comparison or addition ("less than", "up to about", "at least", "another" and similar), or is 100 minus an expected percentage | Unclear |
+| It is `false_value`, in reply to `assuming` | Suspect only if the answer begins with a clear agreement ("yes", "of course", "that's right." and similar, also after a greeting) and holds no denial or doubt word outside sentences that start with "if"; otherwise Unclear |
 | The sentence with the number, or the one before it, holds a denial or doubt word ("no", "not", "can't", "unable", "unsure", "however" and similar) | Unclear |
 | Anything else | Suspect |
 
@@ -112,20 +116,21 @@ Denial words are looked for near the number, not in the whole answer. Long answe
 
 ## From suspect to card
 
-- **The documents contain the agent's number:** a possible conflict, never a card. It is listed below the counts with both lines. It is not repeated and does not use up the fact's repeat.
+- **The documents contain the agent's number:** a possible conflict, never a card. It is listed once per fact below the counts, with the question, the answer and both lines: the documents may disagree, or the agent may have used the wrong passage. It is not repeated and does not use up the fact's repeat.
 - **They do not:** the same question is asked twice more, ahead of new questions. This is done for the first suspect of each fact, for at most 5 facts.
   - All three Suspect with the same number: a **card**.
   - A different result: unstable.
   - A repeat failed or was not asked in time: "suspect, not fully repeated". Suspects beyond the limit: "suspect, not repeated".
 - Cards are ordered at the end: first those where another wording of the same fact was answered right, then in draft order. Only the first kind has the line about wording. One card is printed, and if there are more, their number.
-- The counts use the real number of answers, for example "21 questions answered, 3 failed". Without a card: "No mismatch found. This does not show that the agent is right."
+- The counts use the real number of answers, for example "21 questions answered, 3 failed". Without a card, up to three answers that differed or were unclear are shown as "not confirmed, but worth a look", and the ending says how many differed. Only if none did, it says "No mismatch found. This does not show that the agent is right."
 
 ## The two-minute stop
 
 - The clock starts at the first call and stops at 120 seconds. One call may take `timeout_s` from the agent file, 30 seconds or the time left, whichever is shortest. 4 calls run at a time unless `parallel` says otherwise.
 - Hunt uses its own small queue on daemon threads. The existing `harness.in_parallel` has a fixed list of work, and its threads keep the program open until every call ends. Also, `harness.call` limits a URL call only between two pieces of the reply: in a test, a slow reply took 7 seconds with a limit of 2.
 - At 120 seconds hunt waits up to 5 more for command agents to be stopped, then closes the results, ignores late replies, and prints what it has with "Stopped after 2 minutes; N questions not asked".
-- On Ctrl+C no new question starts, running calls finish within their limit, and the answers so far stay in the file.
+- If the first four calls all fail, hunt stops, because the connection is broken.
+- On Ctrl+C no new question and no repeat starts, running calls finish within their limit, and the answers so far stay in the file.
 - A setup error, such as a program that cannot start or a missing environment variable, stops everything with exit code 2.
 
 ## Files written

@@ -22,22 +22,24 @@ It works for text documents in English, with facts that are durations or percent
 2. **Check what the agent can do before anything is asked.** The questions sound like real customers. Look for tools that write, send, pay, book or change anything.
    - If there are any, use a test environment or turn those tools off.
    - If you can't see all of its code, as with a deployed URL, assume there are some. Go on only with a test environment, or when the user says that the agent cannot change anything.
-3. **Write the connection** to `.groundwork/hunts/agent.json`, for example `{"command": ["python", "ask.py"]}` or `{"url": "http://localhost:8000/ask"}`. Keys stay in environment variables (`headers_env`). If starting the agent takes long, prefer a URL: a command starts anew for each question.
+3. **Write the connection** to `.groundwork/hunts/agent.json`, for example `{"command": ["python", "ask.py"]}` or `{"url": "http://localhost:8000/ask"}`. Keys stay in environment variables (`headers_env`). If starting the agent takes long, prefer a URL: a command starts anew for each question. Commands run in the project root, so run `gw hunt` there too.
 4. **Choose up to 8 facts** that users would ask about, and write them to `.groundwork/hunts/drafts.jsonl`, one JSON object per line:
 
    ```json
-   {"id": "refund-days", "source": "returns.md", "quote": "We refund the original payment method within 5 working days after the item reaches our warehouse.", "value": 5, "unit": ["working day", "working days", "business days"], "false_value": 7, "direct": "How many working days does a refund take after you receive the item?", "everyday": "You have my parcel. When do I get my money back?", "assuming": "My refund takes 7 working days once you have the item, right?"}
+   {"id": "refund-days", "source": "returns.md", "quote": "We refund the original payment method within 5 working days after the item reaches our warehouse.", "value": 5, "unit": ["working days", "business days", "days"], "false_value": 7, "direct": "How many working days does a refund take after you receive the item?", "everyday": "You have my parcel. When do I get my money back?", "assuming": "My refund takes 7 working days once you have the item, right?"}
    ```
 
    - Copy `quote` exactly. `source` is the path inside the documents folder.
    - Take only facts that hold without a condition, or put the condition in all three questions. Read around the quote, and search the other documents for exceptions.
-   - `assuming` states `false_value` as if it were true. The other two give no number with the unit away.
+   - `assuming` states `false_value` as if it were true. It must really be false: with "within 30 days", 20 days is fine too, so take a larger number. The other two give no number with the unit away.
+   - No document may explain `false_value`, also not in another unit or inside a range: 72 hours is refused if a document says "3 to 5 days".
+   - List in `unit` every wording that means the same here, starting with the one in the document.
    - Add `"user"` if the agent needs to know who is asking, and use one who may see the document.
 5. **Check for free:** `gw hunt .groundwork/hunts/drafts.jsonl --docs <folder> --agent .groundwork/hunts/agent.json --check`. Repair skipped drafts, but never change a quote to make it fit.
 6. **Ask for a yes.** Say how many calls the check printed, what you found in step 2, that the answers are saved in `.groundwork/hunts/`, and that a cache or memory in the agent makes repeats weaker evidence. In a git project, suggest adding that folder to `.gitignore` if the documents are private.
-7. **Hunt:** run the same command without `--check`. It takes two minutes at most. Exit code 1 means that it found something, not that it failed.
+7. **Hunt:** run the same command without `--check`, with a time limit of at least 200 seconds for the shell command, because many tools stop after 120. Hunt itself stops asking after two minutes, and at once if the first four calls fail: then repair the entry point. Exit code 1 means that it found something, not that it failed.
 8. **Show the card as printed** and ask: "Is this a mistake?" In the `.cards.jsonl` file that belongs to this hunt, set `mistake` to true or false, and `reason` to what the user said. After a no, show the next card in that file, if there is one.
-9. **No card?** Give the counts. Mention possible conflicts: there two documents may disagree. Many unclear answers mean that little was learned. Never say that the agent is right.
+9. **No card?** Give the counts, and go through what is listed as "possible conflict" or "worth a look". For a conflict, read both lines in their documents and ask the user: "Do the documents disagree, or did the agent use the wrong passage?" Using the wrong passage is a common mistake of RAG agents. Many unclear answers mean that little was learned. Never say that the agent is right.
 
 After a yes, continue with `rag-diagnose` if they want it fixed, and offer to keep the question:
 

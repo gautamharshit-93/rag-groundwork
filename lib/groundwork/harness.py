@@ -4,6 +4,7 @@ import concurrent.futures
 import http.client
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -35,23 +36,32 @@ def stop_tree(process):
     process.kill()
 
 
+def find_program(name, root):
+    """The full path of a program, or None."""
+    if Path(name).name != name:  # a path is meant from the project folder
+        return shutil.which(str(Path(root) / name))
+    # which() finds npx.cmd and the like on Windows; many Linux systems only have python3.
+    return shutil.which(name) or (sys.executable if name == "python" else None)
+
+
 def call_command(command, payload, timeout, root):
-    program = shutil.which(command[0])  # finds npx.cmd and the like on Windows
-    if Path(command[0]).name != command[0]:  # a path is meant from the project folder
-        program = str(Path(root) / command[0])
-    if not program and command[0] == "python":
-        program = sys.executable  # many Linux systems only have python3
+    program = find_program(command[0], root)
     try:
         process = subprocess.Popen(
             [program or command[0], *command[1:]], cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            env={**os.environ, "PYTHONUTF8": "1"}, start_new_session=os.name != "nt")
+            env={**os.environ, "PYTHONUTF8": "1"},
+            # Ctrl+C is for us: calls that are running, and may be paid, finish within their time limit.
+            start_new_session=os.name != "nt", creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
     except OSError as error:
         raise InputError(f"cannot start {command[0]!r}: {error}")
     try:
         out, err = process.communicate(json.dumps(payload).encode("utf-8"), timeout=timeout)
     except subprocess.TimeoutExpired:
         stop_tree(process)
-        process.communicate()
+        try:
+            process.communicate(timeout=3)
+        except subprocess.TimeoutExpired:  # something the agent left behind still holds the pipes
+            pass
         raise CallError(f"no answer within {timeout:g} seconds")
     if process.returncode:
         tail = err.decode("utf-8", "replace").strip().splitlines()[-1:] or ["no message"]
@@ -78,6 +88,8 @@ def call_url(url, headers_env, payload, timeout):
         if variable not in os.environ:
             raise InputError(f"environment variable {variable} (for the {header} header) is not set")
         headers[header] = os.environ[variable]
+        if re.search(r"[\r\n]", headers[header]):  # the error that Python raises would show the key
+            raise InputError(f"environment variable {variable} holds a line break; remove it")
     request = urllib.request.Request(url, json.dumps(payload).encode("utf-8"), headers, method="POST")
     try:
         with OPENER.open(request, timeout=timeout) as reply:
@@ -97,7 +109,7 @@ def call(target, payload, root):
     try:
         reply = json.loads(text)
     except json.JSONDecodeError:
-        raise CallError(f"did not answer with JSON: {text[:120]!r}")
+        raise CallError(f"did not answer with JSON: {text.strip()[:120]!r}")
     if not isinstance(reply, dict):
         raise CallError("answered with JSON that is not an object")
     return reply

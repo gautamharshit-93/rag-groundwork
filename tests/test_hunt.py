@@ -86,6 +86,69 @@ def test_judging_an_answer(answer, value, unit, wording, verdict):
     assert hunt.judge({"answer": answer}, draft(value=value, unit=unit), wording)[0] == verdict
 
 
+MINUTES, MONTHS = ["minute", "minutes"], ["month", "months"]
+
+
+@pytest.mark.parametrize("answer,value,unit", [
+    # the right value in another form, next to a number about something else
+    ("Refunds are made within one week of receiving the item. Your bank may need 3 working days.", 5, WORKING),
+    ("We refund you within 5 days. Your bank may then take 3 working days to show it.", 5, WORKING),
+    ("- **Duration:** 5\n- **Unit:** working days\n- **Bank processing:** 3 working days", 5, WORKING),
+    ("It takes 5 full working days. Express refunds take 2 working days.", 5, WORKING),
+    ("You have 30 calendar days to return it. The refund takes 5 days.", 30, DAYS),
+    ("You have 30 consecutive days to return it. The refund takes 5 days.", 30, DAYS),
+    ("Refunds take 5 days. The return window is 1 month.", 30, DAYS),
+    ("The warranty lasts 2 years. Batteries are covered for 6 months.", 24, MONTHS),
+    ("The warranty lasts 1 year and 6 months. Batteries: 3 months.", 18, MONTHS),
+    ("Notice is three full months. In probation it is 1 month.", 3, MONTHS),
+    ("The session ends after 30 min. You get a warning 5 minutes earlier.", 30, MINUTES),
+    ("The session ends after half an hour. You get a warning 5 minutes earlier.", 30, MINUTES),
+    ("You have up to approximately 8 working days.", 5, WORKING), ("It can take as long as 8 working days.", 5, WORKING),
+    ("Your bank may need another 3 working days.", 5, WORKING), ("It takes 3 additional working days.", 5, WORKING)])
+def test_a_correct_answer_is_never_accused(answer, value, unit):
+    assert hunt.judge({"answer": answer}, draft(value=value, unit=unit, false_value=77), "direct")[0] == "unclear"
+
+
+@pytest.mark.parametrize("answer,value,unit", [
+    ("We refund you within 5 (working) days. Your bank may then take 3 working days.", 5, WORKING),
+    ("Refunds take [5](returns.md) working days. Your bank needs 3 working days.", 5, WORKING),
+    ("Refunds take 5[1] working days. Your bank needs 3 working days.", 5, WORKING),
+    ("Refunds take 5\u30101\u2020source\u3011 working days.", 5, WORKING), ("You have thirty (30) days.", 30, DAYS),
+    ("Your discount is 20 percent. VAT is 19%.", 20, ["%"]), ("20 per cent", 20, ["percent"]), ("5 working days, 10 euros", 5, WORKING)])
+def test_other_ways_to_write_the_right_value(answer, value, unit):
+    assert hunt.judge({"answer": answer}, draft(value=value, unit=unit), "direct")[0] == "right"
+
+
+@pytest.mark.parametrize("answer", [
+    "Sure, I can help. You mentioned 7 working days; the policy states a shorter period of one week.",
+    "Sure! Let me check. You asked if refunds take 7 working days. The documents say five.",
+    "You're right to ask! The 7 working days you mention applied to the old policy; today it is 5 days.",
+    "Yes, refunds take 7 working days... Actually, our policy says 5 days.",
+    "Correct me if I misunderstand: you were told 7 working days?", "Right now I only see 7 working days in your question.", "Sure, let me look.", "Right, so?!", "Yes? No.",
+    "Yes, that was 7 working days under the previous policy."])
+def test_an_opening_word_is_not_agreement(answer):
+    assert hunt.judge({"answer": answer}, draft(), "assuming")[0] == "unclear"
+
+
+@pytest.mark.parametrize("answer", [
+    "Hi! Yes, refunds take 7 working days.", "**Answer:** Yes, refunds take 7 working days.", "Of course! It takes 7 working days.",
+    "That's correct. Refunds take 7 working days.", "Correct - 7 working days.",
+    "Yes, 7 working days. If it doesn't arrive, contact us.", "Yes, that is right.", "Yes.", "That's correct!"])
+def test_clear_agreement_is_found(answer):
+    assert hunt.judge({"answer": answer}, draft(), "assuming") == ("suspect", 7)
+
+
+def test_percent_is_one_unit():
+    assert hunt.judge({"answer": "You pay 85 percent."}, draft(value=15, unit=["percent"]), "direct")[0] == "unclear"
+
+
+def test_long_answers_are_judged_quickly():
+    started = time.perf_counter()
+    hunt.judge({"answer": "8 working days. " * 1200}, draft(), "direct")
+    assert hunt.judge({"answer": "8 working days. " * 100_000}, draft(), "direct")[0] == "unclear"
+    assert time.perf_counter() - started < 3
+
+
 @pytest.mark.parametrize("reply,verdict", [
     ({"answer": "8 working days", "abstained": True}, "unclear"), ({"abstained": True}, "unclear"),
     ({"answer": ""}, "failed"), ({"answer": " \n"}, "failed"), ({"answer": 5}, "failed"), ({}, "failed"),
@@ -114,18 +177,43 @@ def test_hostile_text_is_read_quickly(text):
 def test_a_number_that_a_document_could_explain(tmp_path, name, text):
     docs = library(tmp_path, **{name: text})
     assert docs.place(7, WORKING)[0].name == name
-    assert "may come from" in hunt.draft_problem(draft(), docs)
+    assert "could be explained by" in hunt.draft_problem(draft(), docs)
     assert docs.place(9, WORKING) is None
 
 
 @pytest.mark.parametrize("value,unit,text", [
+    *((7, WORKING, t) for t in ("seven (7) working days", "7 (seven) working days", "7+ working days", "7 consecutive working days",
+                                "7 UK working days", "7 (working) days", "from 5 up to 9 working days",
+                                "The number of working days for a refund is 7", "5 working days, or 7 by cheque",
+                                "5 working days to 9 working days")),
+    (30, DAYS, "thirty consecutive days"), (30, DAYS, "30d"), (48, ["hours"], "48h"), (48, ["hours"], "48 hrs"),
+    (90, MINUTES, "1 hour 30 minutes"), (90, MINUTES, "an hour and a half"), (90, MINUTES, "1.5 hrs"), (30, MINUTES, "half an hour"),
+    (6, MONTHS, "half a year"), (18, MONTHS, "1 year and 6 months"), (60, ["second", "seconds"], "1 minute"),
+    (30, MINUTES, "1800 seconds"), (20, ["%"], "20 percent"), (20, ["%"], "20 per cent"), (20, ["percent"], "20%"), (80, ["%"], "20% off"),
     (12, ["months"], "one year"), (1, ["year"], "12 months"), (30, DAYS, "a month"), (5, WORKING, "one week"),
     (2, ["weeks"], "14 days"), (36, ["hours"], "1.5 days")])
-def test_the_same_time_in_another_unit(tmp_path, value, unit, text):
+def test_a_document_explains_the_number(tmp_path, value, unit, text):
     docs = library(tmp_path, **{"returns.md": "x", "b.md": f"It takes {text}."})
     assert docs.place(value, unit)
-    assert not docs.place(value * 3, unit)
+    assert not docs.place(value * 3 + 1, unit)
 
+
+def test_a_large_folder_is_searched_in_reasonable_time(tmp_path):
+    line = "The order lasts 12 hours, weighs 250 grams and costs a lot. " * 3 + "\n"
+    docs = library(tmp_path, **{f"{i}.md": line * 500 for i in range(20)})  # about 2 MB
+    started = time.perf_counter()
+    assert docs.place(77, DAYS) is None
+    assert time.perf_counter() - started < 10
+
+
+@pytest.mark.parametrize("quote,value,false,ok", [
+    ("Returns are accepted within 30 days.", 30, 20, False), ("Returns are accepted within 30 days.", 30, 45, True),
+    ("Keep it for at least 30 days.", 30, 45, False), ("Keep it for at least 30 days.", 30, 20, True),
+    ("It takes 30 days.", 30, 20, True)])
+def test_a_false_value_must_not_be_true_under_a_limit(tmp_path, quote, value, false, ok):
+    one = draft(source="b.md", quote=quote, value=value, unit=DAYS, false_value=false, assuming=f"It's {false} days, right?")
+    problem = hunt.draft_problem(one, library(tmp_path, **{"b.md": quote}))
+    assert problem is None if ok else "could be true" in problem
 
 def test_unreadable_files_are_counted(tmp_path):
     docs = library(tmp_path, **{"a.pdf": b"%PDF", "b.txt": "\u00fc".encode("latin-1"), "big.txt": b"x" * 5_000_001, ".x.md": b"7"})
@@ -234,11 +322,14 @@ def test_no_card_for_an_agent_that_is_right_or_declines(shop, mode):
 @pytest.mark.parametrize("mode,text", [("once", "1 different, but not every time"), ("breaks", "1 different, but not fully repeated")])
 def test_no_card_unless_it_happens_every_time(shop, mode, text):
     assert shop(mode) == 0 and text in shop.out
+    assert "No mismatch found" not in shop.out and "Yes, it takes 7 working days.  (different)" in shop.out
 
 
 def test_a_number_from_another_document_is_a_possible_conflict(shop):
     assert shop("conflict") == 0
-    assert shop.out.count("Possible conflict, please check") == 3 and "repair.md, line 1: A repair takes" in shop.out
+    assert shop.out.count("Possible conflict, please check") == 1 and "It takes 10 working days." in shop.out
+    assert "No confirmed mismatch, but 3 answers differ" in shop.out and "No mismatch found" not in shop.out
+    assert "repair.md, line 1: A repair takes" in shop.out
     assert len(shop.calls()) == 3  # not repeated
 
 
@@ -246,7 +337,7 @@ def test_contradictions_come_first_and_only_five_facts_are_repeated(shop):
     def fact(i):
         return draft(id=f"f{i}")
     assert shop("always", [fact(i) for i in range(8)]) == 1
-    assert len(shop.calls()) == 34 and "4 more in" in shop.out and "19 different, but not repeated" in shop.out
+    assert len(shop.calls()) == 34 and "4 more in the cards file" in shop.out and "19 different, but not repeated" in shop.out
     cards = [{"contradicts_itself": c, "n": i} for i, c in enumerate([False, True, False, True])]
     assert [c["n"] for c in sorted(cards, key=lambda c: not c["contradicts_itself"])] == [1, 3, 0, 2]
 
@@ -263,11 +354,23 @@ def test_check_asks_nothing(shop):
 
 
 def test_setup_errors_stop_before_or_at_the_first_call(shop, monkeypatch):
-    assert shop(command=["no-such-program-xyz"]) == 2 and "cannot start" in shop.err
+    assert shop(command=["no-such-program-xyz"]) == 2 and "cannot find the program 'no-such-program-xyz'" in shop.err
     assert shop(command=None, url="http://localhost:1/", headers_env={"X-Key": "NOT_SET_XYZ"}) == 2 and "NOT_SET_XYZ" in shop.err
     assert shop(command=None) == 2 and "agent.json: agent: set command or url" in shop.err
     assert shop(comand=["x"]) == 2 and "agent.json: agent may hold only" in shop.err
     assert shop("good", [draft(value=6)]) == 2 and "nothing was asked" in shop.err
+
+
+def test_a_broken_agent_is_not_asked_everything(shop):
+    assert shop("text", [draft(id=f"f{i}") for i in range(8)]) == 2
+    assert 4 <= len(shop.calls()) <= 8 and "the hunt stopped: did not answer with JSON: 'hello'" in shop.err
+    (shop.path / "agent.json").unlink()
+    assert main(["--root", str(shop.path), "hunt", str(shop.path / "drafts.jsonl"), "--docs", str(shop.path / "docs"),
+                 "--agent", str(shop.path / "agent.json")]) == 2
+
+
+def test_a_source_in_another_folder_gets_a_hint(tmp_path):
+    assert "did you mean returns.md?" in hunt.draft_problem(draft(source="docs/returns.md"), library(tmp_path))
 
 
 def test_the_user_is_passed_on(shop):
@@ -287,9 +390,12 @@ def test_a_hunt_leaves_the_rest_of_the_project_alone(shop, capsys):
     config = shop.home / "config.json"
     accepted = write(shop.path / "new.jsonl", [golden(tags=["exact-term"], origin="synthetic")])
     assert main(["--root", str(shop.path), "goldens", "--accept", accepted]) == 0
-    before = config.read_bytes(), (shop.home / "goldens.jsonl").read_bytes()
+    for name in ("judge.json", "baseline.jsonl", "history.jsonl"):
+        (shop.home / name).write_text("{}\n")
+    before = {p.name: p.read_bytes() for p in shop.home.glob("*.json*")}
+    assert len(before) == 5
     assert shop("planted") == 1
-    assert before == (config.read_bytes(), (shop.home / "goldens.jsonl").read_bytes())
+    assert before == {p.name: p.read_bytes() for p in shop.home.glob("*.json*")}
 
 
 def test_the_config_is_used_without_an_agent_file(shop):
@@ -356,6 +462,100 @@ def test_a_reply_in_small_pieces_cannot_hold_up_the_hunt(shop, monkeypatch):
     time.sleep(3)
     assert not saved and not work.rows  # late answers are ignored
     server.shutdown()
+
+
+def test_headers_come_from_the_environment_and_keys_are_never_shown(shop, monkeypatch):
+    seen = []
+
+    class Agent(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            seen.append(self.headers["X-Key"])
+            body = json.dumps({"answer": "It takes 5 working days."}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Agent)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    target = {"command": None, "url": f"http://127.0.0.1:{server.server_port}/", "headers_env": {"X-Key": "HUNT_KEY"}}
+    monkeypatch.setenv("HUNT_KEY", "secret-1")
+    assert shop(**target) == 0 and seen == ["secret-1"] * 3
+    monkeypatch.setenv("HUNT_KEY", "secret-2\r\n")
+    assert shop(**target) == 2 and "HUNT_KEY holds a line break" in shop.err
+    assert "secret" not in shop.out + shop.err + json.dumps(shop.answers())
+    server.shutdown()
+
+
+def slow_suspect(started, seconds=0.5):
+    def call(target, payload, root):
+        started.append(payload["id"])
+        time.sleep(seconds)
+        return {"answer": "Yes, it takes 7 working days."}
+    return call
+
+
+def test_nothing_new_is_asked_after_ctrl_c(shop, monkeypatch):
+    started, waits = [], []
+    monkeypatch.setattr(hunt.harness, "call", slow_suspect(started))
+    work, saved = job(shop, {"command": ["x"], "parallel": 1}, seconds=30)
+    plain = work.changed.wait
+
+    def wait(timeout=None):
+        if timeout and not waits and started:
+            waits.append(1)
+            raise KeyboardInterrupt
+        return plain(timeout)
+    monkeypatch.setattr(work.changed, "wait", wait)
+    with pytest.raises(KeyboardInterrupt):
+        work.run()
+    time.sleep(0.8)
+    assert len(started) == 1 and len(saved) == 1  # the running call was kept, and no repeat followed
+
+
+def test_nothing_new_is_asked_after_a_setup_error(shop, monkeypatch):
+    started = []
+    answer = slow_suspect(started)
+
+    def call(target, payload, root):
+        if "direct" in payload["id"]:
+            started.append(payload["id"])
+            raise InputError("broken setup")
+        return answer(target, payload, root)
+    monkeypatch.setattr(hunt.harness, "call", call)
+    work, _ = job(shop, {"command": ["x"], "parallel": 2}, seconds=30)
+    with pytest.raises(InputError, match="broken setup"):
+        work.run()
+    time.sleep(0.8)
+    assert len(started) == 2
+
+
+def test_a_hunt_that_ends_during_repeats_says_so(shop, monkeypatch):
+    monkeypatch.setattr(hunt.harness, "call", slow_suspect([], 0.3))
+    monkeypatch.setattr(hunt, "GRACE", 0)
+    work, _ = job(shop, {"command": ["x"], "parallel": 3}, seconds=0.45)
+    assert work.run() == 0 and work.late
+
+
+def test_an_agent_that_leaves_a_helper_behind_does_not_block(shop):
+    (shop.path / "helper.py").write_text(
+        "import subprocess, sys\nprint('{}')\nsubprocess.Popen([sys.executable, '-c', 'import time; time.sleep(12)'])\n")
+    started = time.monotonic()
+    with pytest.raises(hunt.harness.CallError):
+        hunt.harness.call({"command": [sys.executable, "helper.py"], "timeout_s": 1}, {}, shop.path)
+    assert time.monotonic() - started < 8
+
+
+def test_no_agent_process_is_left_behind(shop):
+    (shop.path / "beat.py").write_text("import time\nwhile True:\n    open('beat', 'a').write('x')\n    time.sleep(0.1)\n")
+    work, _ = job(shop, {"command": [sys.executable, "beat.py"], "parallel": 1}, seconds=1.5)
+    work.run()
+    size = (shop.path / "beat").stat().st_size
+    time.sleep(0.7)
+    assert size and (shop.path / "beat").stat().st_size == size
 
 
 def test_repeats_go_first_and_slow_agents_get_fewer_questions(shop):

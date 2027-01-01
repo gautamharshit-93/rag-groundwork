@@ -21,6 +21,7 @@ MAX_FACTS = 8
 MAX_REPEATED = 5  # facts whose first suspect answer is asked twice more
 SECONDS = 120
 CALL_SECONDS = 30
+GIVE_UP = 4  # failed calls in a row at the start
 GRACE = 5  # for stopping command agents after the time is up
 WORDINGS = ("assuming", "direct", "everyday")  # a wrong assumption finds the most, so it goes first
 RIGHT, SUSPECT, UNCLEAR, FAILED = "right", "suspect", "unclear", "failed"
@@ -30,6 +31,8 @@ RIGHT, SUSPECT, UNCLEAR, FAILED = "right", "suspect", "unclear", "failed"
 
 INLINE = re.compile(r"</?(?:a|abbr|b|big|code|em|font|i|ins|mark|q|s|small|span|strong|u)(?:\s[^<>]*)?>", re.I)
 TAG = re.compile(r"</?[a-z][^<>]*>|<!--[^<>]*>", re.I)
+LINK = re.compile(r"\[([^\[\]]*)\]\([^()\s]*\)")
+CITED = re.compile(r"\[\^?\w{1,3}\]|\u3010[^\u3010\u3011]*\u3011")
 SMALL_MARKS = re.compile("[\u00b2\u00b3\u00b9\u2070-\u209f]")  # footnotes: 5 with a raised 1 is not 51
 FRACTION = re.compile("([\u00bc-\u00be\u2150-\u215e])")
 
@@ -42,8 +45,11 @@ def prepare(line):
     line = re.sub("[\u2014\u2015]", " - ", line)  # a long dash separates words as well as numbers
     line = re.sub("[\u2010-\u2013\u2212]", "-", line)
     line = re.sub("[\u00ad\u200b-\u200f\u2060\ufeff]", "", line)
-    line = re.sub(r"[*`]|~~|(?<!\w)_+|_+(?!\w)", "", line)
-    return " ".join(line.split()).casefold()
+    line = re.sub(r"[*`]|~~|(?<!\w)_+|_+(?!\w)", "", CITED.sub("", LINK.sub(r"\1", line)))
+    line = " ".join(line.split()).casefold()
+    for pattern, usual in SPELLINGS:
+        line = pattern.sub(usual, line)
+    return TWICE.sub(lambda m: m[1] if number(m[1]) == number(m[2]) else m[0], line)
 
 
 ONES = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
@@ -54,8 +60,17 @@ ONE = f"(?:{'|'.join(sorted(ONES + TENS, key=len, reverse=True))})"
 SMALL = f"{ONE}(?:[ -]{ONE})?"
 DIGITS = r"(?:\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d+)?|\d+(?:\.\d+)?)"
 NUMBER = rf"(?:{DIGITS}|\b(?:{SMALL}|an?)(?: (?:hundred|thousand)\b(?:(?: and)? {SMALL})?){{0,3}}(?!\w))"
-JOINED = r"(?:(?: ?(?:[-/,]|\b(?:to|or|and)\b))+ ?| (?=\d+/\d))"  # the last one is for 2 1/2
+JOINED = r"(?:(?: ?(?:[-/,]|\b(?:(?:up )?to|through|or|and)\b))+ ?| (?=\d+/\d))"  # the last one is for 2 1/2
 START = r"(?<![\w$])(?<!\d[.,/-])"
+
+TIME = r"(?:second|minute|hour|day|week|month|year)"
+SPELLINGS = [(re.compile(a), b) for a, b in (
+    (r"\b(?:per ?cent|pct)\b", "%"),
+    (r"\((working|business|calendar|full)\)", r"\1"),
+    (rf"\bhalf (?:an? )?({TIME})\b", r"0.5 \1"),
+    (rf"\b(?:an?|one) ({TIME}) and a half\b", r"1.5 \1"),
+    (r" and a half\b", " 1/2"))]
+TWICE = re.compile(rf"({NUMBER}) ?\(({NUMBER})\)")  # thirty (30) days, as contracts write it
 
 Found = collections.namedtuple("Found", "values start end article")
 
@@ -84,46 +99,93 @@ def unit_pattern(units):
 def finder(units):
     unit = unit_pattern(units)
     item = f"{NUMBER}(?:[ -]?{unit})?"
-    return re.compile(f"{START}{item}(?:{JOINED}{item})*"), re.compile(f"{unit}$"), re.compile(unit)
+    return re.compile(f"{START}{item}(?:{JOINED}{item})*"), re.compile(rf"(?<![a-z]){unit}")
+
+
+PLAIN = re.compile(f"{START}{NUMBER}(?:{JOINED}{NUMBER})*")
+REACH = 100  # no number with its unit is longer
+
+
+def read_numbers(text):
+    """The numbers in one chain, and what a slash could mean: 1/2 is a half, or "1 or 2"."""
+    values = [number(n) for n in re.findall(NUMBER, text)]
+    for top, bottom in re.findall(r"(?<!\d)(\d{1,9})/(\d{1,9})(?!\d)", text):
+        if int(bottom):
+            share = int(top) / int(bottom)
+            values += [share, *(v + share for v in values[:1])]
+    return values
 
 
 def find(text, patterns):
     """Every number, or range of numbers, that stands before one of the units in prepared text."""
-    chain, ending, unit = patterns
+    chain, unit = patterns
     found = []
-    for match in chain.finditer(text):
-        whole = match.group(0)
-        if not ending.search(whole):
+    for ending in unit.finditer(text):  # units are rarer than numbers, so this is the quick way round
+        begin = text.rfind(" ", 0, max(ending.start() - REACH, 0)) + 1
+        window = text[begin:ending.end()]
+        match = next((m for m in chain.finditer(window) if m.end() == len(window)), None)
+        if not match:
             continue
-        plain = unit.sub(" ", whole)
-        numbers = re.findall(NUMBER, plain)
-        values = [number(n) for n in numbers]
-        for top, bottom in re.findall(r"(?<!\d)(\d{1,9})/(\d{1,9})(?!\d)", plain):  # 1/2 may be a half, or "1 or 2"
-            if int(bottom):
-                share = int(top) / int(bottom)
-                values += [share, *(v + share for v in values[:1])]
-        found.append(Found(values, match.start(), match.end(), numbers in (["a"], ["an"])))
+        start, plain = begin + match.start(), unit.sub(" ", match[0])
+        while found and found[-1].start >= start:  # "5 days to 7 days" was first seen as "5 days"
+            found.pop()
+        found.append(Found(read_numbers(plain), start, ending.end(), plain.strip() in ("a", "an")))
     return found
+
+
+def holds(values, value):
+    return min(values) <= value <= max(values)
+
+
+def mentions(text, value):
+    """Is this number there in any form, whatever it counts?"""
+    return any(m[0] not in ("a", "an") and holds(read_numbers(m[0]), value) for m in PLAIN.finditer(text))
 
 
 # ---------- documents ----------
 
 # Two families, because a month has no fixed number of days.
-DAYS = {"minute": 1 / 1440, "hour": 1 / 24, "day": 1, "week": 7, "fortnight": 14}
+DAYS = {"second": 1 / 86400, "minute": 1 / 1440, "hour": 1 / 24, "day": 1, "week": 7, "fortnight": 14}
 MONTHS = {"month": 1, "quarter": 3, "year": 12}
-PERIODS = {name: finder([name, *(f"{kind} {name}" for kind in ("working", "business", "calendar", "full"))])
-           for name in (*DAYS, *MONTHS)}
+SHORT = {"s": "second", "sec": "second", "min": "minute", "h": "hour", "hr": "hour", "d": "day", "wk": "week", "mo": "month",
+         "yr": "year"}
+NAMES = {**{n: n for n in (*DAYS, *MONTHS)}, **SHORT}
+PERIODS = (re.compile(rf"(?<![a-z])(?:(?:working|business|calendar|full|whole|consecutive) )*"
+                      rf"(?P<name>{'|'.join(sorted(NAMES, key=len, reverse=True))})s?(?!\w)"))
+PERIOD_CHAIN = re.compile(f"{START}{NUMBER}(?:{JOINED}{NUMBER})*[ -]?{PERIODS.pattern.replace('?P<name>', '?:')}")
 DATA_TYPES = {".csv", ".tsv", ".json", ".jsonl", ".xml", ".yaml", ".yml"}
+NEAR = 40  # characters between a number and its unit, as in "working days until the refund: 7"
+
+Period = collections.namedtuple("Period", "low high name start end")
 
 
 def period(units):
     """The name of the time unit that these words mean, or None."""
     for unit in units:
         last = prepare(unit).replace("-", " ").split()[-1]
-        for name in PERIODS:
-            if last in (name, name + "s"):
-                return name
+        name = NAMES.get(last) or NAMES.get(last[:-1] if last.endswith("s") else "")
+        if name:
+            return name
     return None
+
+
+def periods(text):
+    """Every length of time in prepared text. "1 year and 6 months" and "5 days to 7 days" also count as a whole."""
+    found, before = [], None
+    for hit in find(text, (PERIOD_CHAIN, PERIODS)):
+        name = NAMES[[m["name"] for m in PERIODS.finditer(text, hit.start, hit.end)][-1]]
+        now = Period(min(hit.values), max(hit.values), name, hit.start, hit.end)
+        found.append(now)
+        gap = text[before.end:now.start].strip() if before else None
+        for family, base in ((DAYS, "day"), (MONTHS, "month")):
+            if before and name in family and before.name in family:
+                a, b = family[before.name], family[name]
+                if before.name != name and gap in ("", "and", ",", ", and"):
+                    found.append(Period(before.low * a + now.low * b, before.high * a + now.high * b, base, before.start, now.end))
+                elif gap in ("to", "up to", "-", "or", "through"):
+                    found.append(Period(min(before.low * a, now.low * b), max(before.high * a, now.high * b), base, before.start, now.end))
+        before = now
+    return found
 
 
 def lengths(value, name):
@@ -133,13 +195,13 @@ def lengths(value, name):
     return [(value * MONTHS[name] * 28, value * MONTHS[name] * 31)]
 
 
-def same_time(value, name, low, high, other):
-    """Could the range low..high in the other unit be this value?"""
-    if name in MONTHS and other in MONTHS:
-        value, low, high = value * MONTHS[name], low * MONTHS[other], high * MONTHS[other]
+def same_time(value, name, other):
+    """Could the other period be this value, or include it?"""
+    if name in MONTHS and other.name in MONTHS:
+        value, low, high = value * MONTHS[name], other.low * MONTHS[other.name], other.high * MONTHS[other.name]
         return low - 1e-6 <= value <= high + 1e-6
     return any(a <= d + 1e-6 and c <= b + 1e-6 for a, b in lengths(value, name)
-               for (c, _), (_, d) in zip(lengths(low, other), lengths(high, other)))
+               for (c, _), (_, d) in zip(lengths(other.low, other.name), lengths(other.high, other.name)))
 
 
 class Document:
@@ -163,27 +225,36 @@ class Document:
     def line(self, position):
         return bisect.bisect_right(self.starts, position) - 1
 
-    def find(self, key, patterns):
-        if key not in self.cache:
-            self.cache[key] = find(self.text, patterns)
-        return self.cache[key]
+    def near(self, word):
+        """Every number that stands close to this unit, before or after it."""
+        if word not in self.cache:
+            self.cache[word] = []
+            forms = [n for n, name in NAMES.items() if name == word] or [word]
+            for hit in re.finditer(rf"(?<![a-z]){unit_pattern(forms)}", self.text):
+                begin = self.text.rfind(" ", 0, max(hit.start() - NEAR, 0)) + 1
+                end = self.text.find(" ", hit.end() + NEAR)
+                window = self.text[begin:end if end > 0 else None]
+                self.cache[word] += [(read_numbers(m[0]), begin + m.start()) for m in PLAIN.finditer(window) if m[0] not in ("a", "an")]
+        return self.cache[word]
+
+    def periods(self):
+        if "periods" not in self.cache:
+            self.cache["periods"] = periods(self.text)
+        return self.cache["periods"]
 
     def place(self, value, units):
         """The index of a line that could be the source of this number, or None."""
-        key = tuple(units)
-        for hit in self.find(key, finder(units)):
-            if min(hit.values) <= value <= max(hit.values):
-                return self.line(hit.start)
-        before = re.compile(rf"{unit_pattern(units)}[ ):=-]+({DIGITS})")  # Working days: 7
-        for match in before.finditer(self.text):
-            if number(match.group(1)) == value:
-                return self.line(match.start())
         name = period(units)
-        for other in PERIODS if name else ():
-            for hit in self.find(other, PERIODS[other]):
-                if same_time(value, name, min(hit.values), max(hit.values), other):
-                    return self.line(hit.start)
-        return next((i for i, numbers in self.bare if value in numbers), None)
+        word = name or prepare(units[0]).replace("-", " ").split()[-1]
+        wanted = {value, 100 - value} if word == "%" else {value}  # "20% off" explains "you pay 80%"
+        for values, start in self.near(word):
+            if any(holds(values, v) for v in wanted):
+                return self.line(start)
+        if name:
+            for other in self.periods():
+                if same_time(value, name, other):
+                    return self.line(other.start)
+        return next((i for i, numbers in self.bare if wanted & numbers), None)
 
 
 class Library:
@@ -241,19 +312,26 @@ def draft_problem(draft, library):
     source = re.sub(r"^(?:\./)+", "", draft["source"].replace("\\", "/"))
     document = library.documents.get(source)
     if not document:
-        return f"{draft['source']} " + ("cannot be read as text" if source in library.unreadable else "is not in the folder")
+        if source in library.unreadable:
+            return f"{source} cannot be read as text"
+        near = [n for n in library.documents if n.rsplit("/", 1)[-1] == source.rsplit("/", 1)[-1]]
+        return f"{draft['source']} is not in the folder" + (f"; did you mean {near[0]}?" if near else "")
     quote = " ".join(filter(None, map(prepare, draft["quote"].split("\n"))))
     at = document.text.find(quote) if quote else -1
     if at < 0:
-        return f"the quote is not in {source}"
+        return f"the quote is not in {source}; copy it exactly"
     patterns, value, false = finder(draft["unit"]), draft["value"], draft["false_value"]
-    hits = find(quote, patterns)
+    hits, percent = find(quote, patterns), "%" in map(prepare, draft["unit"])
     if any(len(h.values) > 1 and value in h.values for h in hits):
         return "the quote gives a range, not one value"
     if not any(h.values == [value] for h in hits):
-        return f"the quote does not contain {value:g} {draft['unit'][0]}"
-    if value == false or "%" in unit_pattern(draft["unit"]) and false == 100 - value:
+        return f"the quote does not contain {value:g} {draft['unit'][0]}; check value, and list the unit as the document writes it"
+    if value == false or percent and false == 100 - value:
         return "false_value is not clearly wrong"
+    for hit in hits:  # "within 30 days" makes "20 days after purchase is fine" true
+        before = quote[max(hit.start - NEAR, 0):hit.start]
+        if UPPER.search(before) and false < value or LOWER.search(before) and false > value:
+            return f"the document gives a limit, so {false:g} could be true; choose a false_value on the other side of {value:g}"
     if [h.values for h in find(prepare(draft["assuming"]), patterns)] != [[false]]:
         return f"assuming must contain {false:g} {draft['unit'][0]}, and no other number with that unit"
     for wording in ("direct", "everyday"):
@@ -262,21 +340,32 @@ def draft_problem(draft, library):
     place = library.place(false, draft["unit"])
     if place:
         found, line = place
-        return f"{false:g} may come from {found.name}, line {line + 1}: {shorten(found.raw[line])}; choose another false_value"
+        return (f"{false:g} {draft['unit'][-1]} could be explained by {found.name}, line {line + 1}: {shorten(found.raw[line])} "
+                f"(other units and ranges count too); choose another false_value")
     draft["document"], draft["line"] = source, document.line(at) + 1
     return None
 
 
 # ---------- judging one answer ----------
 
+UPPER = re.compile(r"\b(?:within|up to|at most|no later than|no more than|not more than|maximum|max|under|less than)\b[^.]*$")
+LOWER = re.compile(r"\b(?:at least|minimum|min|no less than|not less than|more than|over)\b[^.]*$")
 DENIAL = re.compile(r"\b(?:no|not|never|nor|neither|none|cannot|unable|unsure|uncertain|unclear|unknown|unfortunately|however|but|"
-                    r"incorrect|wrong|mistaken|sorry|instead|rather|don't|\w+n't)\b")
-AGREES = re.compile(r"\W*(?:yes|yeah|yep|yup|sure|correct|right|exactly|absolutely|indeed|"
-                    r"(?:that's|that is|you're|you are) (?:right|correct))\b")
+                    r"incorrect|wrong|mistaken|sorry|instead|rather|don't|\w+n't|actually|although|though|while|whereas|"
+                    r"mention(?:ed)?|asked|you said|misunderst\w+|outdated|old|former(?:ly)?|previous(?:ly)?|used to)\b")
+ONLY_AGREES = re.compile(r"\W*(?:(?:yes|yeah|yep|yup|absolutely|of course|indeed|exactly|correct|right|sure|that is|that's|it is|it does|"
+                         r"you are|you're|so)\b\W*)+")
+STOP = r"(?=[,.!:;]| -|\n|$)"
+AGREES = re.compile(rf"\W*(?:(?:hi|hello|hey|thanks|thank you|(?:great|good) question|(?:short )?answer)\b\W*){{0,3}}"
+                    rf"(?:(?:yes|yeah|yep|yup|absolutely|of course|indeed)\b|(?:(?:that's|that is|you're|you are) )?"
+                    rf"(?:exactly|correct|right){STOP})")
 COMPARED = re.compile(r"\b(?:(?:less|fewer|more|longer|shorter|greater|higher|lower|other|sooner|earlier|later) than|under|over|above|below|"
-                      r"before|after|at least|at most|up to|minimum of|maximum of|exceeds?|exceeding)(?: (?:the|a|an))? ?$")
-COMPARED_AFTER = re.compile(r" (?:or (?:more|less|fewer|longer|sooner|earlier|later)|at (?:most|least)|maximum|minimum|plus)\b")
-SENTENCE_END = re.compile(r"[.!?]+(?= |$)|\n")
+                      r"before|after|at least|at most|up to|as (?:long|little|much|many|few) as|minimum of|maximum of|almost|nearly|"
+                      r"exceeds?|exceeding|another|additional|extra|further)(?: (?:the|an?|about|around|approximately|roughly|another|some))* ?$")
+COMPARED_AFTER = re.compile(r" (?:or (?:more|less|fewer|longer|sooner|earlier|later)|at (?:most|least)|maximum|minimum|plus|more|extra)\b")
+SENTENCE = re.compile(r"[^.!?\n]*(?:[.!?]+(?! |$|\n)[^.!?\n]*)*[.!?\n]*")
+ASIDE = re.compile(r"\W*(?:if|in case|should) ")  # "If it hasn't arrived by then, contact us" denies nothing
+MAX_ANSWER = 20_000
 
 
 def judge(reply, draft, wording):
@@ -286,8 +375,12 @@ def judge(reply, draft, wording):
         return UNCLEAR, None
     if not isinstance(answer, str) or not answer.strip():
         return FAILED, None
+    if len(answer) > MAX_ANSWER:
+        return UNCLEAR, None
     text = "\n".join(filter(None, map(prepare, answer.splitlines())))
-    hits, value = find(text, finder(draft["unit"])), draft["value"]
+    hits, value, name = find(text, finder(draft["unit"])), draft["value"], period(draft["unit"])
+    if wording == "assuming" and "?" not in text and ONLY_AGREES.fullmatch(text) and AGREES.match(text):
+        return SUSPECT, draft["false_value"]  # "Yes, that is right." to a wrong number
     if any(len(h.values) > 1 for h in hits):
         return UNCLEAR, None
     if any(h.values == [value] for h in hits):
@@ -295,32 +388,40 @@ def judge(reply, draft, wording):
     # "24 hours a day" holds no length of time, so "a day" alone accuses nobody.
     if len({h.values[0] for h in hits}) != 1 or any(h.article for h in hits):
         return UNCLEAR, None
+    # The right value in another form ("5 days", "one week") means that the other number is about something else.
+    if mentions(text, value) or name and any(same_time(value, name, p) for p in periods(text)):
+        return UNCLEAR, None
     said = hits[0].values[0]
-    if any(COMPARED.search(text[:h.start]) or COMPARED_AFTER.match(text[h.end:]) for h in hits):
+    if any(COMPARED.search(text[max(h.start - NEAR, 0):h.start]) or COMPARED_AFTER.match(text[h.end:h.end + NEAR]) for h in hits):
         return UNCLEAR, None
-    if "%" in unit_pattern(draft["unit"]) and math.isclose(said, 100 - value):
+    if "%" in map(prepare, draft["unit"]) and math.isclose(said, 100 - value):
         return UNCLEAR, None
+    sentences = [(m.start(), m.end()) for m in SENTENCE.finditer(text) if m[0].strip()]
     if wording == "assuming" and said == draft["false_value"]:
-        return (SUSPECT, said) if AGREES.match(text) and not DENIAL.search(text) else (UNCLEAR, None)
-    ends = [0, *(m.end() for m in SENTENCE_END.finditer(text)), len(text)]
-    for hit in hits:
-        index = bisect.bisect_right(ends, hit.start) - 1
-        if DENIAL.search(text[ends[max(index - 1, 0)]:ends[min(index + 1, len(ends) - 1)]]):
+        doubt = any(DENIAL.search(text[a:b]) for a, b in sentences
+                    if not ASIDE.match(text[a:b]) or any(a <= h.start < b for h in hits))
+        return (SUSPECT, said) if AGREES.match(text) and not doubt else (UNCLEAR, None)
+    for index, (a, b) in enumerate(sentences):
+        if any(a <= h.start < b for h in hits) and DENIAL.search(text[sentences[max(index - 1, 0)][0]:b]):
             return UNCLEAR, None
     return SUSPECT, said
 
 
 # ---------- asking ----------
 
-def connection(path, config):
+def connection(path, config, root):
     """How to reach the agent: from its own file, or from the config."""
     label = f"{path}: agent" if path else "config: agent"
+    if path and not os.path.isfile(path):
+        raise InputError(f'agent file not found: {path}. Write one, such as {{"command": ["python", "ask.py"]}}')
     target = files.check_target(files.read_json(path), "agent", label) if path else config()["agent"]
     if not target["command"] and not target["url"]:
         raise InputError(f"{label}: set command or url first (see references/formats.md)")
     for header, variable in target["headers_env"].items():
         if variable not in os.environ:
             raise InputError(f"environment variable {variable} (for the {header} header) is not set")
+    if target["command"] and not harness.find_program(target["command"][0], root):
+        raise InputError(f"{label}: cannot find the program {target['command'][0]!r}. Commands run in {root}")
     return target
 
 
@@ -337,7 +438,7 @@ class Hunt:
         self.stamp = f"{time.time_ns():x}"
         self.changed = threading.Condition()
         self.waiting = collections.deque((d, w, 1) for w in WORDINGS for d in drafts)
-        self.running, self.closed, self.error = 0, False, None
+        self.running, self.closed, self.stopping, self.late, self.error = 0, False, False, False, None
         self.rows, self.repeated = [], {}  # repeated: draft id -> wording
 
     def ask(self, draft, wording, attempt, seconds):
@@ -352,7 +453,7 @@ class Hunt:
             verdict, said = judge(reply, draft, wording)
             row.update(answer=reply.get("answer"), abstained=reply.get("abstained") is True, verdict=verdict, number=said)
             if verdict == FAILED:
-                row["error"] = "the reply has no answer text"
+                row["error"] = f'the reply has no answer text, only {sorted(reply)}; print {{"answer": "..."}}'
         except (harness.CallError, RecursionError) as error:
             row.update(answer=None, verdict=FAILED, number=None, error=str(error))
         return {**row, "latency_ms": round((time.monotonic() - started) * 1000)}
@@ -363,12 +464,15 @@ class Hunt:
             place = self.library.place(row["number"], draft["unit"])
             if place:
                 row["conflict"] = {"source": place[0].name, "line": place[1] + 1, "text": shorten(place[0].raw[place[1]])}
-            elif draft["id"] not in self.repeated and len(self.repeated) < MAX_REPEATED:
+            elif not self.stopping and draft["id"] not in self.repeated and len(self.repeated) < MAX_REPEATED:
                 self.repeated[draft["id"]] = row["wording"]
                 self.waiting.extendleft((draft, row["wording"], attempt) for attempt in (3, 2))
         self.rows.append(row)
         self.save(row)
-        self.say(f"{len(self.rows)}  {row['fact']} {row['wording']}" + (f"  ERROR {row['error']}" if row.get("error") else ""))
+        again = f" (repeat {row['attempt']} of 3)" if row["attempt"] > 1 else ""
+        self.say(f"{len(self.rows)}  {row['fact']} {row['wording']}{again}: {row.get('error') or row['verdict']}")
+        if len(self.rows) >= GIVE_UP and all(r["verdict"] == FAILED for r in self.rows):
+            self.stop()  # a broken connection; more calls would only cost time and money
 
     def work(self):
         while True:
@@ -394,8 +498,13 @@ class Hunt:
                     error = problem
                 if error and not self.error:
                     self.error = error
-                    self.waiting.clear()
+                    self.stop()
                 self.changed.notify_all()
+
+    def stop(self):
+        """Ask nothing new, not even repeats. Called with the lock held."""
+        self.stopping = True
+        self.waiting.clear()
 
     def wait(self, until):
         # Short waits, because Windows does not deliver Ctrl+C during a long one.
@@ -413,11 +522,11 @@ class Hunt:
             try:
                 self.wait(self.end + GRACE)
             except KeyboardInterrupt:
-                self.waiting.clear()
+                self.stop()
                 self.wait(min(self.end, time.monotonic() + CALL_SECONDS) + GRACE)
                 raise
             finally:
-                self.closed = True
+                self.closed, self.late = True, bool(self.waiting or self.running)
                 self.changed.notify_all()
             if self.error:
                 raise self.error
@@ -478,6 +587,13 @@ def results(hunt):
                     cards.append(card(draft, row, rows, len(hunt.library.unreadable)))
     cards.sort(key=lambda c: not c["contradicts_itself"])  # keeps the draft order otherwise
     return cards, counts, conflicts
+
+
+def worth_a_look(hunt, limit=3):
+    """Without a card, the answers that a person should read: first those that differed, then the unclear ones."""
+    rows = [r for r in hunt.rows if r["attempt"] == 1 and "conflict" not in r and not r.get("abstained")
+            and r["verdict"] in (SUSPECT, UNCLEAR)]
+    return sorted(rows, key=lambda r: (r["verdict"] != SUSPECT, WORDINGS.index(r["wording"])))[:limit]
 
 
 def new_files(folder):

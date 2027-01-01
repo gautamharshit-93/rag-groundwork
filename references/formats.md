@@ -75,7 +75,7 @@ With `"match": "doc"` the part after `#` is ignored when scoring retrieval. Use 
 ```
 
 - `quote` is copied from `source` and holds `value` with the unit. Only durations and percentages are tested so far.
-- `false_value` must not appear in the documents with that unit. `assuming` states it as if it were true; `direct` and `everyday` contain no number with the unit.
+- No document may explain `false_value`, also not in another unit or inside a range: 72 hours is refused if a document says "3 to 5 days". `assuming` states it as if it were true; `direct` and `everyday` contain no number with the unit.
 - `user`: optional, passed to the agent.
 
 `--agent` names a file with the same fields as `agent` in the config. The agent gets `id`, `question` and `user`. Only `answer` is needed back; `abstained` is read if it is there.
