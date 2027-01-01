@@ -49,7 +49,7 @@ Left out on purpose because they are not about RAG: browser control, visual desi
 | Script, guard, launchers, release zip, example | 191 automated tests on Windows, Python 3.14; most of them also on 3.12 | pass |
 | Damaged and random input | hundreds of rounds of random changes to every file, through 15 commands | no crash; clear messages |
 | Large input | logs of 100,000 rows, shell commands of 200 KB | works; the guard needs under a second |
-| Installing from GitHub | An `owner/repository` address installs in Claude Code and Codex, and a clone for Antigravity, with the address redirected to a local copy | works; **not yet from GitHub itself** |
+| Installing from GitHub | An `owner/repository` address installs in Claude Code and Codex, and a clone for Antigravity, with the address redirected to a local copy | works; from GitHub itself **only tried in Claude Code**, where it works, including in VS Code |
 | Claude Code 2.1.358 | validator; live sessions with a small model | skills and reviewers load; guard blocked an edit and a read; one diagnosis, one review and one ship check ran correctly |
 | Codex CLI 0.180 | real install; its own hook runner with a stand-in for the model | all skills listed; guard stopped a protected edit and a protected shell command, and let another edit through |
 | Antigravity | files checked against its documentation; hook command run the way it says it runs hooks | **not loaded in the app** |

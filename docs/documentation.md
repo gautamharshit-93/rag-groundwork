@@ -250,7 +250,7 @@ To see it work first, follow [the shop example](../examples/shop/README.md). Its
 |---|---|
 | Automated tests, Windows, Python 3.14 | All 191 pass |
 | Automated tests on GitHub: Windows, macOS, Linux | Pass on Python 3.9 and 3.13 |
-| Claude Code | Skills, reviewers and guard worked in live sessions |
+| Claude Code | Installed from GitHub; the skills, reviewers and guard tried in live sessions worked |
 | Codex | Installs and lists the skills; guard tested with a stand-in for the model |
 | Antigravity | Checked against its documentation; not yet loaded in the app |
 | Live sessions on macOS or Linux | Not tried yet |
@@ -258,7 +258,7 @@ To see it work first, follow [the shop example](../examples/shop/README.md). Its
 ### Known gaps
 
 - Nobody has yet measured whether work with the skills beats work without them.
-- Installing from GitHub itself has not been tested, only from a local copy.
+- Installing from GitHub itself has been tested in Claude Code only, not in Codex or Antigravity.
 - The document scan reads plain text formats only, and knows common English wordings of hidden instructions.
 
 ### Maintaining the plugin
